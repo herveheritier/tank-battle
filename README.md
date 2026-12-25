@@ -3,6 +3,14 @@
 Jeu web de bataille de tanks 3D en filaire néon, écrit en **JavaScript natif, WebGL 2 et Web Audio**.
 Aucune bibliothèque externe, aucun moteur, aucune image ni aucun son externe.
 
+## Version en ligne
+
+Le jeu est publié sur GitHub Pages : <https://herveheritier.github.io/tank-battle/>.
+
+Chaque poussée sur la branche `main` déclenche le workflow `.github/workflows/pages.yml`,
+qui publie `index.html`, `css/` et `js/`. Le workflow utilise uniquement les actions
+officielles GitHub pour copier et publier les fichiers statiques ; le jeu n'en charge aucune.
+
 ## Lancer le jeu
 
 Le jeu est constitué de fichiers statiques. Il faut le servir avec un petit serveur HTTP local
