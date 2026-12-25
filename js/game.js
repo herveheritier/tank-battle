@@ -68,7 +68,7 @@ export class Game {
   _resetPlayer(mission, preview = false) {
     const s = mission.playerStart, old = this.player;
     this.player = {
-      x: preview ? 0 : s.x, z: preview ? 0 : s.z, yaw: preview ? 0.55 : s.yaw, turretYaw: preview ? 0.2 : 0, speed: 0,
+      x: preview ? 0 : s.x, z: preview ? 0 : s.z, yaw: preview ? 0.55 : s.yaw, turretYaw: preview ? 0.2 : 0, speed: 0, throttle: 0, steer: 0, aim: 0,
       hp: 100, maxHp: 100, baseMaxHp: 100, radius: 1.45, baseDamage: 34, damage: 34, speedBase: 11.5, speedMax: 11.5,
       turnRate: 2.15, turretRate: 3.15, fireCooldown: 0, fireInterval: 0.68, baseInterval: 0.68,
       shieldTime: 0, shieldCooldown: 0, shieldDuration: 3.5, shieldMaxCooldown: 14,
@@ -382,7 +382,7 @@ export class Game {
       this._ringBurst(p.x, p.z, COL.shield, 22, 3.6, 0.7); this.hud.feed('PHASE ACTIVÉE · 3,5 S D’INVULNÉRABILITÉ', 'shield');
       this.input?.rumble(0.3, 0.1, 80);
     }
-    let moveInput = ctrl.move, turnInput = ctrl.turn;
+    let moveInput = ctrl.move, turnInput = ctrl.turn, turretInput = ctrl.turret || 0;
     if (ctrl.aim) {
       const hit = this.screenToGround(ctrl.aim.x, ctrl.aim.y, 0);
       if (hit) {
@@ -395,7 +395,21 @@ export class Game {
           moveInput = dist > 4.2 && Math.abs(err) < 1.2 ? clamp(dist / 8, 0.35, 1) * Math.max(0.25, Math.cos(err)) : 0;
         }
       }
-    } else if (ctrl.turret) p.turretYaw = normAngle(p.turretYaw + ctrl.turret * p.turretRate * 0.86 * dt);
+    }
+    // Commandes progressives : le moteur, la direction et la tourelle montent et redescendent en douceur.
+    const curve = (v) => { v = clamp(v || 0, -1, 1); return Math.sign(v) * Math.pow(Math.abs(v), 1.35); };
+    const ramp = (cur, target, up, down) => {
+      cur = cur || 0;
+      const rising = target !== 0 && (cur === 0 || Math.sign(target) !== Math.sign(cur) || Math.abs(target) > Math.abs(cur));
+      return damp(cur, target, rising ? up : down, dt);
+    };
+    p.throttle = ramp(p.throttle, curve(moveInput), 2.0 + 0.4 * Math.abs(moveInput), 3.0);
+    p.steer = ramp(p.steer, curve(turnInput), 3.0 + 0.4 * Math.abs(turnInput), 4.6);
+    if (ctrl.aim) p.aim = ramp(p.aim, 0, 6.0, 6.0);
+    else {
+      p.aim = ramp(p.aim, curve(turretInput), 4.4, 6.0);
+      if (Math.abs(p.aim) > 0.002) p.turretYaw = normAngle(p.turretYaw + p.aim * p.turretRate * 0.82 * dt);
+    }
     let fired = false;
     if (ctrl.fire && p.fireCooldown <= 0) { p.repairing = false; this._firePlayerShell(); fired = true; }
     if (ctrl.repairHeld && !fired && p.hp < p.maxHp && (p.repairRemaining > 0 || p.repairKits > 0)) {
@@ -407,10 +421,11 @@ export class Game {
       if (Math.random() < dt * 26) this._addParticle(p.x + rand(-1.4, 1.4), rand(0.3, 2.3), p.z + rand(-1.4, 1.4), rand(-0.3, 0.3), rand(1.6, 3.2), rand(-0.3, 0.3), 0.55, 0.26, COL.pickupRepair, 0, 1);
     } else p.repairing = false;
     const slow = p.repairing ? 0.4 : 1;
-    const targetSpeed = (moveInput >= 0 ? moveInput * p.speedMax : moveInput * p.speedMax * 0.62) * slow;
-    p.speed = damp(p.speed, targetSpeed, moveInput !== 0 ? 4.2 : 5.5, dt);
-    p.yaw = normAngle(p.yaw + turnInput * p.turnRate * dt * (p.repairing ? 0.7 : 1));
-    p.lastMoveInput = moveInput;
+    const throttle = p.throttle;
+    const targetSpeed = (throttle >= 0 ? throttle * p.speedMax : throttle * p.speedMax * 0.62) * slow;
+    p.speed = damp(p.speed, targetSpeed, Math.abs(throttle) > 0.02 ? 2.6 : 3.6, dt);
+    p.yaw = normAngle(p.yaw + p.steer * p.turnRate * dt * (p.repairing ? 0.7 : 1));
+    p.lastMoveInput = throttle;
     p.x += Math.sin(p.yaw) * p.speed * dt; p.z += Math.cos(p.yaw) * p.speed * dt;
     if (this._resolveTank(p, p.radius)) p.speed *= 0.7;
     if (Math.abs(p.speed) > 3 && Math.random() < dt * 24) {

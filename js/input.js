@@ -144,11 +144,11 @@ export class Input {
     if (m === 'clavier') {
       const k = this.keys;
       s.move = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
-      s.turn = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-      s.turret = (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0);
+      s.turn = (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) - (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0);
+      s.turret = (k.has('KeyQ') ? 1 : 0) - (k.has('KeyE') ? 1 : 0);
       s.fire = k.has('Space') || k.has('Enter'); s.repairHeld = k.has('KeyR'); s.shield = this.just.keyShield;
     } else if (m === 'gamepad') {
-      if (gp) { s.move = -gp.ly; s.turn = gp.lx; s.turret = gp.rx; s.fire = gp.fire; s.repairHeld = gp.repair; s.shield = this.just.padShield; }
+      if (gp) { s.move = -gp.ly; s.turn = -gp.lx; s.turret = -gp.rx; s.fire = gp.fire; s.repairHeld = gp.repair; s.shield = this.just.padShield; }
     } else if (m === 'souris') {
       s.fire = this.mouseButtons.has(0); s.repairHeld = this.mouseButtons.has(2); s.shield = this.just.mouseShield;
       if (this.mouse.active) s.aim = { x: this.mouse.x, y: this.mouse.y };

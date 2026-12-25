@@ -64,6 +64,10 @@ Aucune installation, aucun `npm install`, aucune connexion réseau n'est nécess
 | **Souris** | Le tank roule vers le curseur | Vers le curseur | Clic gauche | Clic droit maintenu | Clic molette | Échap ou bouton HUD |
 | **Tactile** | Joystick gauche | Joystick droit (tire automatiquement) | Pousser le joystick droit | Bouton NANITES | Bouton PHASE | Bouton HUD |
 
+- Le pilotage est progressif : la vitesse, la rotation du char et celle de la tourelle montent
+  et redescendent en douceur, ce qui permet des réglages plus fins avec le clavier et la manette.
+  Les directions gauche/droite du clavier et de la manette sont inversées par rapport à la caméra
+  pour que la tourelle et le char tournent bien dans le sens de la touche ou du stick.
 - En mode souris, le tank pivote d'abord vers le curseur, puis avance dès qu'il est aligné et
   s'arrête à moins de 4 unités du point visé. Sans mouvement de souris, il reste immobile.
 - Le mode manette utilise la norme `Gamepad` standard. La connexion est détectée automatiquement.
