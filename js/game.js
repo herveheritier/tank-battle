@@ -17,6 +17,14 @@ const ENEMY_DEFS = {
   turret: { name: 'TOURELLE', hp: 130, speed: 0, turn: 0, turretSpeed: 2.2, damage: 11, fireCooldown: 2.7, range: 64, shellSpeed: 38, scale: 1.25, radius: 1.65, pivot: 0, barrelY: 0.56, score: 200, color: [1.0, 0.42, 0.42], spread: 0.085, lead: 0.35, explode: 1.2 }
 };
 const PICKUP_LABEL = { cannon: 'CANON', armor: 'BLINDAGE', motor: 'MOTEUR', repair: 'KIT' };
+export const CAMERA_INFO = {
+  poursuite: { name: 'POURSUITE', short: 'Derrière le tank', help: 'Vue classique : la caméra suit le char.' },
+  embarquee: { name: 'EMBARQUÉE', short: 'Dans le tourelleau', help: 'Vue à la première personne, dans l’axe du canon.' },
+  eloignee: { name: 'ÉLOIGNÉE', short: 'Vue large', help: 'Caméra reculée pour voir arriver les ennemis.' },
+  plongee: { name: 'PLONGÉE', short: 'Vue du dessus', help: 'Vue presque verticale, l’avant du tank vers le haut.' },
+  orbitale: { name: 'ORBITALE', short: 'Panorama tournant', help: 'Caméra qui tourne autour du tank.' }
+};
+export const CAMERA_MODES = Object.keys(CAMERA_INFO).map(id => ({ id, ...CAMERA_INFO[id] }));
 
 function hexRgb(hex) {
   const n = parseInt(hex.replace('#', ''), 16);
@@ -29,6 +37,7 @@ export class Game {
     this.state = 'menu'; this.mission = null; this.missionId = null; this.clock = 0; this.time = 0;
     this.viewW = innerWidth; this.viewH = innerHeight;
     this.cam = { eye: [0, 4, 14], target: [0, 2, 0] };
+    this.camMode = 'poursuite'; this.camOrbit = 0; this.camUp = [0, 1, 0]; this._camFrom = null; this._camBlend = 0;
     this.proj = Mat4.identity(); this.view = Mat4.identity(); this.viewProj = Mat4.identity(); this.invViewProj = Mat4.identity();
     this.camYaw = 0; this.camFocus = { x: 0, z: 0 }; this.camReady = false; this.trauma = 0;
     this.post = { hurt: 0, shield: 0, flash: 0 };
@@ -103,6 +112,16 @@ export class Game {
     this.updateCamera(0, true); this.audio.setIdle(false);
   }
   _clearStatic() { for (const m of this.staticMeshes) this.renderer.deleteMesh(m); this.staticMeshes = []; }
+  setCamera(mode) {
+    if (!CAMERA_INFO[mode]) return false;
+    if (mode === this.camMode) return true;
+    if (this.camReady && this.state !== 'menu') {
+      this._camFrom = { eye: this.cam.eye.slice(), target: this.cam.target.slice(), up: this.camUp.slice() };
+      this._camBlend = 1;
+    }
+    this.camMode = mode;
+    return true;
+  }
 
   startMission(id) {
     const mission = MISSION_BY_ID[id] || MISSIONS[0];
@@ -685,33 +704,71 @@ export class Game {
   /* ---------------- Camera ---------------- */
   updateCamera(dt, snap = false) {
     const w = this.viewW, h = this.viewH, aspect = w / Math.max(1, h), portrait = aspect < 0.78;
-    let eye, target;
+    let eye, target, up = [0, 1, 0], fovDeg = portrait ? 60 : 55;
     if (this.state === 'menu') {
       const a = this.clock * 0.16 + 0.55, r = portrait ? 16.2 : 13.4, hgt = portrait ? 5.4 : 3.7;
       eye = [Math.sin(a) * r, hgt + Math.sin(this.clock * 0.3) * 0.25, Math.cos(a) * r]; target = [0, 1.65, 0];
+      this._camBlend = 0; this._camFrom = null;
     } else {
-      const p = this.player, desiredYaw = this.player.alive ? p.yaw : this.camYaw;
+      const p = this.player, mode = CAMERA_INFO[this.camMode] ? this.camMode : 'poursuite';
+      const desiredYaw = this.player.alive ? p.yaw : this.camYaw;
       this.camYaw = snap || !this.camReady ? desiredYaw : dampAngle(this.camYaw, desiredYaw, 2.6, dt);
       const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
-      const dist = portrait ? 17.6 : 15.0, hgt = portrait ? 11.4 : 9.4;
       if (snap || !this.camReady) { this.camFocus.x = p.x; this.camFocus.z = p.z; }
       else { this.camFocus.x = damp(this.camFocus.x, p.x, 7, dt); this.camFocus.z = damp(this.camFocus.z, p.z, 7, dt); }
-      target = [this.camFocus.x + fx * (portrait ? 3.4 : 5.0), 1.7, this.camFocus.z + fz * (portrait ? 3.4 : 5.0)];
-      eye = [this.camFocus.x - fx * dist, hgt, this.camFocus.z - fz * dist];
+      const cx = this.camFocus.x, cz = this.camFocus.z, tw = p.yaw + p.turretYaw, tx = Math.sin(tw), tz = Math.cos(tw);
+      if (mode === 'embarquee') {
+        // Tourelleau : on regarde dans l'axe du canon, juste au-dessus de la tourelle.
+        eye = [p.x - tx * 1.15, 2.95, p.z - tz * 1.15];
+        target = [eye[0] + tx * 30, eye[1] - 1.9, eye[2] + tz * 30];
+        fovDeg = portrait ? 68 : 62;
+      } else if (mode === 'eloignee') {
+        const dist = portrait ? 29 : 24, hgt = portrait ? 20 : 16;
+        target = [cx + fx * (portrait ? 4.2 : 6.2), 1.2, cz + fz * (portrait ? 4.2 : 6.2)];
+        eye = [cx - fx * dist, hgt, cz - fz * dist];
+      } else if (mode === 'plongee') {
+        // Vue quasi verticale : l'avant du tank reste en haut de l'écran.
+        const hgt = portrait ? 68 : 48;
+        eye = [cx, hgt, cz]; target = [cx, 0, cz]; up = [fx, 0, fz];
+      } else if (mode === 'orbitale') {
+        this.camOrbit += dt * 0.32;
+        const a = this.camOrbit + p.yaw, r = portrait ? 25 : 21, hgt = portrait ? 14 : 11;
+        eye = [cx + Math.sin(a) * r, hgt + Math.sin(this.clock * 0.35) * 0.8, cz + Math.cos(a) * r];
+        target = [cx, 1.8, cz];
+      } else {
+        const dist = portrait ? 17.6 : 15.0, hgt = portrait ? 11.4 : 9.4;
+        target = [cx + fx * (portrait ? 3.4 : 5.0), 1.7, cz + fz * (portrait ? 3.4 : 5.0)];
+        eye = [cx - fx * dist, hgt, cz - fz * dist];
+      }
+      // Transition douce entre deux caméras.
+      if (!snap && this.camReady && this._camBlend > 0 && this._camFrom) {
+        this._camBlend = Math.max(0, this._camBlend - dt * 2.8);
+        const s = 1 - this._camBlend, k = s * s * (3 - 2 * s), f = this._camFrom;
+        eye = [f.eye[0] + (eye[0] - f.eye[0]) * k, f.eye[1] + (eye[1] - f.eye[1]) * k, f.eye[2] + (eye[2] - f.eye[2]) * k];
+        target = [f.target[0] + (target[0] - f.target[0]) * k, f.target[1] + (target[1] - f.target[1]) * k, f.target[2] + (target[2] - f.target[2]) * k];
+        up = [f.up[0] + (up[0] - f.up[0]) * k, f.up[1] + (up[1] - f.up[1]) * k, f.up[2] + (up[2] - f.up[2]) * k];
+        if (this._camBlend <= 0) this._camFrom = null;
+      } else if (snap || !this.camReady) { this._camBlend = 0; this._camFrom = null; }
+      // Secousse liée aux tirs et aux explosions.
       if (dt > 0) this.trauma = Math.max(0, this.trauma - dt * 1.5);
       const s = this.trauma * this.trauma;
       if (s > 0.0001) {
-        const t = this.clock * 53;
-        eye[0] += (Math.sin(t * 1.7) - 0.5) * s * 1.7; eye[1] += (Math.sin(t * 2.3 + 1.3) - 0.5) * s * 1.3;
-        target[0] += (Math.sin(t * 1.9 + 2.1) - 0.5) * s * 0.9; target[2] += (Math.sin(t * 2.7 + 0.6) - 0.5) * s * 0.9;
+        const t = this.clock * 53, amp = mode === 'embarquee' ? 0.4 : 1;
+        if (mode === 'plongee') {
+          const sx = (Math.sin(t * 1.7) - 0.5) * s * 1.4 * amp, sz = (Math.sin(t * 2.3 + 1.3) - 0.5) * s * 1.4 * amp;
+          eye[0] += sx; eye[2] += sz; target[0] += sx; target[2] += sz;
+        } else {
+          eye[0] += (Math.sin(t * 1.7) - 0.5) * s * 1.7 * amp; eye[1] += (Math.sin(t * 2.3 + 1.3) - 0.5) * s * 1.3 * amp;
+          target[0] += (Math.sin(t * 1.9 + 2.1) - 0.5) * s * 0.9 * amp; target[2] += (Math.sin(t * 2.7 + 0.6) - 0.5) * s * 0.9 * amp;
+        }
       }
     }
-    const fov = (portrait ? 60 : 55) * Math.PI / 180;
+    const fov = fovDeg * Math.PI / 180;
     Mat4.perspective(fov, aspect, 0.1, 420, this.proj);
-    Mat4.lookAt(eye, target, [0, 1, 0], this.view);
+    Mat4.lookAt(eye, target, up, this.view);
     Mat4.multiply(this.proj, this.view, this.viewProj);
     Mat4.invert(this.viewProj, this.invViewProj);
-    this.cam.eye = eye; this.cam.target = target; this.camReady = true;
+    this.cam.eye = eye; this.cam.target = target; this.camUp = up; this.camReady = true;
   }
   resize(w, h) { this.viewW = Math.max(1, w); this.viewH = Math.max(1, h); this.updateCamera(0, this.state === 'menu' || !this.camReady); }
   project(x, y, z) {

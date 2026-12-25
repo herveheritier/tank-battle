@@ -39,6 +39,10 @@ Aucune installation, aucun `npm install`, aucune connexion réseau n'est nécess
   3. *Assaut de la forteresse* — détruire les 3 pylônes pour dissiper le bouclier du cœur,
      neutraliser les deux tourelles sentinelles, puis détruire le cœur.
 - **Quatre modes de contrôle** : clavier, manette, souris, tactile (voir ci-dessous).
+- **Cinq caméras** : poursuite, embarquée (dans l’axe du canon), éloignée, plongée (vue du dessus)
+  et orbitale (panorama tournant autour du tank). La caméra se change en jeu avec **C**,
+  le bouton **Y** de la manette ou le bouton **CAM** du HUD, et se choisit aussi dans le menu.
+  Le passage d’une caméra à l’autre est adouci.
 - **Ambiance sonore procédurale** : moteur, chenilles, vent, tir de canon, explosions, impacts,
   bouclier, réparation, ramassage de bonus, alarmes de vague et thèmes de victoire/défaite.
   Tout est synthétisé avec des oscillateurs, du bruit filtré et des enveloppes Web Audio.
@@ -71,8 +75,9 @@ Aucune installation, aucun `npm install`, aucune connexion réseau n'est nécess
 - En mode souris, le tank pivote d'abord vers le curseur, puis avance dès qu'il est aligné et
   s'arrête à moins de 4 unités du point visé. Sans mouvement de souris, il reste immobile.
 - Le mode manette utilise la norme `Gamepad` standard. La connexion est détectée automatiquement.
+- La touche **C** change de caméra (ou le bouton **Y** de la manette, ou le bouton **CAM** du HUD).
 - La touche **M** coupe ou réactive le son dans tous les modes.
-- Le mode choisi, la mission, le volume et l'état du son sont mémorisés dans le navigateur.
+- Le mode choisi, la caméra, la mission, le volume et l'état du son sont mémorisés dans le navigateur.
 
 ## Commandes utiles
 

@@ -143,7 +143,7 @@ export class HUD {
     if (game.state !== 'playing' || game.ending || !p.alive) { r.classList.add('hidden'); return; }
     r.classList.remove('hidden');
     if (input.mode === 'souris') { r.style.left = input.mouse.x.toFixed(1) + 'px'; r.style.top = input.mouse.y.toFixed(1) + 'px'; return; }
-    const a = p.yaw + p.turretYaw, pr = game.project(p.x + Math.sin(a) * 23, 0.06, p.z + Math.cos(a) * 23);
+    const a = p.yaw + p.turretYaw, pr = game.project(p.x + Math.sin(a) * 23, 2.1, p.z + Math.cos(a) * 23);
     if (pr.visible) { r.style.left = pr.x.toFixed(1) + 'px'; r.style.top = pr.y.toFixed(1) + 'px'; } else r.style.left = (game.viewW / 2) + 'px';
   }
   _drawMinimap(game) {

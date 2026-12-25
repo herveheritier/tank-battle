@@ -34,6 +34,7 @@
 
       <div class="hud-top-right">
         <div class="score-box"><span>SCORE</span><strong id="hud-score">000000</strong></div>
+        <button id="btn-cam" class="icon-btn cam-btn" type="button" aria-label="Changer de caméra" title="Caméra (C)"><span class="cam-ico" aria-hidden="true">◎</span><strong id="hud-cam">POURSUITE</strong></button>
         <button id="btn-mute" class="icon-btn" type="button" aria-label="Couper le son" title="Son (M)">♪</button>
         <button id="btn-pause" class="icon-btn" type="button" aria-label="Mettre en pause" title="Pause (Échap)">Ⅱ</button>
       </div>
@@ -113,6 +114,9 @@
             </div>
             <div id="control-help" class="control-help" aria-live="polite"></div>
 
+            <h3 class="field-label">Caméra</h3>
+            <div id="cam-list" class="cam-list" role="radiogroup" aria-label="Caméra"></div>
+
             <div class="audio-row">
               <button id="btn-audio-menu" class="toggle-btn" type="button" aria-pressed="true">SON : ACTIVÉ</button>
               <label class="volume" for="volume">VOLUME <input id="volume" type="range" min="0" max="100" step="1" value="70"></label>
@@ -132,7 +136,7 @@
 
         <footer class="menu-footer">
           <span><b>FILAIRE À FACES CACHÉES</b> : seules les arêtes visibles sont dessinées.</span>
-          <span><b>ÉCHAP</b> : pause · <b>M</b> : son</span>
+          <span><b>ÉCHAP</b> : pause · <b>M</b> : son · <b>C</b> : caméra</span>
         </footer>
       </div>
     </div>

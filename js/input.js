@@ -3,19 +3,19 @@ import { clamp } from './math.js';
 export const MODE_INFO = {
   clavier: {
     name: 'CLAVIER', short: 'ZQSD · Q/E · Espace',
-    help: 'ZQSD / flèches : conduire · Q / E : tourelle · Espace : tirer · R maintenu : nanites · Maj : phase · Échap : pause.'
+    help: 'ZQSD / flèches : conduire · Q / E : tourelle · Espace : tirer · R maintenu : nanites · Maj : phase · Échap : pause · C : caméra.'
   },
   gamepad: {
     name: 'MANETTE', short: 'Sticks · RT · X · B',
-    help: 'Stick gauche : conduire · Stick droit : tourelle · RT ou A : tirer · X maintenu : nanites · B : phase · Start : pause.'
+    help: 'Stick gauche : conduire · Stick droit : tourelle · RT ou A : tirer · X maintenu : nanites · B : phase · Start : pause · Y : caméra.'
   },
   souris: {
     name: 'SOURIS', short: 'Curseur · clics',
-    help: 'Le tank roule vers le curseur · Clic gauche : tirer · Clic droit maintenu : nanites · Clic molette : phase.'
+    help: 'Le tank roule vers le curseur · Clic gauche : tirer · Clic droit maintenu : nanites · Clic molette : phase · C : caméra.'
   },
   tactile: {
     name: 'TACTILE', short: '2 joysticks + boutons',
-    help: 'Joystick gauche : conduire · Joystick droit : viser et tirer automatiquement · NANITES : réparer · PHASE : bouclier.'
+    help: 'Joystick gauche : conduire · Joystick droit : viser et tirer automatiquement · NANITES : réparer · PHASE : bouclier · Bouton CAM : caméra.'
   }
 };
 
@@ -44,6 +44,7 @@ export class Input {
         return;
       }
       if (e.code === 'KeyM' && !e.repeat) { this.callbacks.toggleMute?.(); }
+      if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { this.callbacks.cycleCamera?.(); return; }
       if (this.mode === 'clavier' && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       if (this.mode === 'clavier' && (e.code === 'ShiftLeft' || e.code === 'ShiftRight')) { if (!e.repeat) { this.just.keyShield = true; this._interact(); } e.preventDefault(); }
       this.keys.add(e.code);
@@ -51,7 +52,7 @@ export class Input {
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
   }
-  _isGameKey(code) { return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(code); }
+  _isGameKey(code) { return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyC', 'Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(code); }
   _bindMouse() {
     window.addEventListener('mousemove', (e) => {
       this.mouse.x = e.clientX; this.mouse.y = e.clientY;
@@ -134,6 +135,7 @@ export class Input {
     const edge = (i) => !!buttons[i] && !prev[i];
     if (edge(9)) this.callbacks.togglePause?.();
     if (edge(1)) this.just.padShield = true;
+    if (edge(3)) this.callbacks.cycleCamera?.();
     this.prevPadButtons = buttons;
     const dz = 0.18, adj = (v) => { v = v || 0; return Math.abs(v) < dz ? 0 : (v - Math.sign(v) * dz) / (1 - dz); };
     return { lx: adj(pad.axes[0]), ly: adj(pad.axes[1]), rx: adj(pad.axes[2]), fire: buttons[7] || buttons[0], repair: buttons[2] };

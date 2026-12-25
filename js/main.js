@@ -2,7 +2,7 @@ import { Renderer } from './renderer.js';
 import { Input, MODE_INFO } from './input.js';
 import { AudioEngine } from './audio.js';
 import { HUD } from './hud.js';
-import { Game } from './game.js';
+import { Game, CAMERA_MODES, CAMERA_INFO } from './game.js';
 import { MISSIONS, MISSION_BY_ID } from './missions.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,6 +27,7 @@ function boot() {
   let muted = store.get('na-muted', '0') === '1';
   let volume = Math.max(0, Math.min(1, parseFloat(store.get('na-volume', '0.7')) || 0.7));
   let selected = store.get('na-mission', 'escarmouche'); if (!MISSION_BY_ID[selected]) selected = 'escarmouche';
+  let camMode = store.get('na-cam', 'poursuite'); if (!CAMERA_INFO[camMode]) camMode = 'poursuite';
   let last = performance.now(), uiKey = '', resumeOnRestore = false;
   audio.volume = volume; audio.muted = muted;
 
@@ -34,6 +35,7 @@ function boot() {
     onInteract: () => onInteract(),
     togglePause: () => togglePause(),
     toggleMute: () => setMuted(!muted),
+    cycleCamera: () => cycleCamera(),
     onGamepadChange: (connected) => { updateGamepadUI(connected); if (connected) showToast('Manette connectée'); }
   });
   const game = new Game(renderer, input, audio, hud);
@@ -99,6 +101,27 @@ function boot() {
     if (!quiet) clickSound();
   }
 
+  /* ---------- Caméras ---------- */
+  function renderCamChoices() {
+    const host = $('cam-list'); if (!host) return;
+    host.innerHTML = CAMERA_MODES.map(c => `<button type="button" class="mode-btn cam-opt" role="radio" aria-checked="false" data-cam="${c.id}" title="${c.help}"><b>${c.name}</b><small>${c.short}</small></button>`).join('');
+  }
+  function updateCamUI() {
+    const info = CAMERA_INFO[camMode] || CAMERA_INFO.poursuite;
+    document.querySelectorAll('.cam-opt').forEach(b => { const on = b.dataset.cam === camMode; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
+    const el = $('hud-cam'); if (el) el.textContent = info.name;
+    const btn = $('btn-cam'); if (btn) btn.title = 'Caméra : ' + info.name + ' (C)';
+  }
+  function setCamera(id, quiet = false) {
+    if (!CAMERA_INFO[id]) return;
+    camMode = id; store.set('na-cam', id); game.setCamera(id); updateCamUI();
+    if (!quiet) { clickSound(); showToast('Caméra : ' + CAMERA_INFO[id].name, 1500); }
+  }
+  function cycleCamera() {
+    const i = CAMERA_MODES.findIndex(c => c.id === camMode);
+    setCamera(CAMERA_MODES[(i + 1) % CAMERA_MODES.length].id);
+  }
+
   /* ---------- Navigation entre écrans ---------- */
   function syncUi(force = false) {
     const ending = !!game.ending, screen = ending ? 'ending' : game.state, key = screen + '|' + mode + '|' + (game.missionId || '') + '|' + (game.player.alive ? 1 : 0) + '|' + (input.gamepadConnected ? 1 : 0);
@@ -143,9 +166,11 @@ function boot() {
   }
 
   /* ---------- Événements ---------- */
-  renderMissionCards();
+  renderMissionCards(); renderCamChoices();
   $('mission-list').addEventListener('click', (e) => { const c = e.target.closest('.mission-card'); if (c) selectMission(c.dataset.id); });
-  document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  document.querySelectorAll('.mode-btn:not(.cam-opt)').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  $('cam-list').addEventListener('click', (e) => { const b = e.target.closest('.cam-opt'); if (b) setCamera(b.dataset.cam); });
+  $('btn-cam').addEventListener('click', () => cycleCamera());
   $('btn-deploy').addEventListener('click', () => startSelected(selected));
   $('btn-mute').addEventListener('click', () => setMuted(!muted));
   $('btn-audio-menu').addEventListener('click', () => setMuted(!muted));
@@ -192,15 +217,16 @@ function boot() {
 
   /* ---------- Initialisation ---------- */
   $('volume').value = String(Math.round(volume * 100));
+  game.setCamera(camMode); updateCamUI();
   updateMuteUI(); setModeQuiet();
   function setModeQuiet() {
     input.mode = mode; input.centerPointer();
-    document.querySelectorAll('.mode-btn').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
+    document.querySelectorAll('.mode-btn:not(.cam-opt)').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
     hud.setMode(mode); selectMission(selected, true); updateControlHelp(); syncUi(true);
   }
   resize(); selectMission(selected, true);
   requestAnimationFrame(frame);
-  window.__NEON_ARMOR__ = { game, renderer, input, audio, hud, startSelected, selectMission, setMode, pauseGame, resumeGame, toMenu, resize };
+  window.__NEON_ARMOR__ = { game, renderer, input, audio, hud, startSelected, selectMission, setMode, setCamera, cycleCamera, pauseGame, resumeGame, toMenu, resize };
 }
 
 boot();
