@@ -157,7 +157,12 @@ export class Renderer {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL 2 est requis pour afficher ce jeu.');
     this.gl = gl; this.cssWidth = 1; this.cssHeight = 1; this.width = 1; this.height = 1; this.dpr = 1;
-    this.samples = 0; this._targets = null;
+    this.samples = 0; this._targets = null; this.compat = false;
+    this._initGL();
+  }
+
+  _initGL() {
+    const gl = this.gl;
     this.fsVao = gl.createVertexArray(); gl.bindVertexArray(this.fsVao);
     const fsBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, fsBuf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -185,10 +190,20 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
   }
 
+  recover() {
+    // Les anciennes ressources restaurées par le navigateur sont abandonnées
+    // (leur suppression immédiate après restauration peut lever une erreur GL).
+    this.compat = true;
+    this._targets = null;
+    this.samples = 0;
+    this._initGL();
+  }
+
   resize(cssW, cssH, wantedDpr = 1) {
     const wCss = Math.max(1, Math.round(cssW)), hCss = Math.max(1, Math.round(cssH));
-    let dpr = Math.min(wantedDpr || 1, 2);
-    const px = wCss * hCss * dpr * dpr, maxPx = 2700000;
+    const maxDpr = this.compat ? 1.25 : 2;
+    let dpr = Math.min(wantedDpr || 1, maxDpr);
+    const px = wCss * hCss * dpr * dpr, maxPx = this.compat ? 1400000 : 2700000;
     if (px > maxPx) dpr *= Math.sqrt(maxPx / px);
     const w = Math.max(1, Math.round(wCss * dpr)), h = Math.max(1, Math.round(hCss * dpr));
     this.cssWidth = wCss; this.cssHeight = hCss; this.dpr = dpr;
@@ -214,6 +229,7 @@ export class Renderer {
   }
   _destroyTargets() {
     const gl = this.gl, t = this._targets; if (!t) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     for (const k of ['sceneFbo', 'msFbo', 'bloomA', 'bloomB']) if (t[k]) gl.deleteFramebuffer(t[k]);
     for (const k of ['sceneTex', 'bloomATex', 'bloomBTex']) if (t[k]) gl.deleteTexture(t[k]);
     for (const k of ['sceneDepth', 'msColor', 'msDepth']) if (t[k]) gl.deleteRenderbuffer(t[k]);
@@ -227,7 +243,7 @@ export class Renderer {
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, t.sceneDepth);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Tampon de rendu de scène incomplet.');
-    const maxSamples = gl.getParameter(gl.MAX_SAMPLES) || 0, samples = Math.min(4, maxSamples);
+    const maxSamples = this.compat ? 0 : (gl.getParameter(gl.MAX_SAMPLES) || 0), samples = Math.min(4, maxSamples);
     t.msFbo = null;
     if (samples > 1) {
       const attempt = (n) => {
@@ -238,7 +254,7 @@ export class Renderer {
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c);
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d);
         if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) return { f, c, d };
-        gl.deleteFramebuffer(f); gl.deleteRenderbuffer(c); gl.deleteRenderbuffer(d); return null;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteRenderbuffer(c); gl.deleteRenderbuffer(d); return null;
       };
       const ms = attempt(samples);
       if (ms) { t.msFbo = ms.f; t.msColor = ms.c; t.msDepth = ms.d; this.samples = samples; }

@@ -52,6 +52,19 @@ export class Game {
     m.coreShield = r.createMesh(buildCoreShieldMesh()); m.shield = r.createMesh(buildShieldMesh()); m.relay = r.createMesh(buildRelayMesh());
     m.stars = r.createPoints(buildStarData(380)); m.grid = r.createGrid(buildGridData(120, 4));
   }
+  rebuildGraphics() {
+    this._buildTemplates();
+    if (this.player) {
+      const u = this.player.upgrades;
+      this.meshes.playerHull = this.renderer.createMesh(buildPlayerHull(u.armor));
+      this.meshes.playerTurret = this.renderer.createMesh(buildPlayerTurret(u.cannon));
+    }
+    this.staticMeshes = [];
+    if (this.mission) {
+      this.staticMeshes.push(this.renderer.createMesh(buildObstacleField(this.mission.obstacles)));
+      if (this.mission.type === 'assault') this.staticMeshes.push(this.renderer.createMesh(buildFortressMesh(this.mission.turrets)));
+    }
+  }
   _resetPlayer(mission, preview = false) {
     const s = mission.playerStart, old = this.player;
     this.player = {

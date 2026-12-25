@@ -27,7 +27,7 @@ function boot() {
   let muted = store.get('na-muted', '0') === '1';
   let volume = Math.max(0, Math.min(1, parseFloat(store.get('na-volume', '0.7')) || 0.7));
   let selected = store.get('na-mission', 'escarmouche'); if (!MISSION_BY_ID[selected]) selected = 'escarmouche';
-  let last = performance.now(), uiKey = '';
+  let last = performance.now(), uiKey = '', resumeOnRestore = false;
   audio.volume = volume; audio.muted = muted;
 
   const input = new Input(canvas, {
@@ -159,7 +159,18 @@ function boot() {
   $('volume').addEventListener('input', (e) => { volume = Math.max(0, Math.min(1, parseInt(e.target.value, 10) / 100)); store.set('na-volume', String(volume)); if (audio.ctx) audio.setVolume(volume); });
   $('volume').addEventListener('change', () => { onInteract(); audio.uiClick(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'playing') pauseGame(); });
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showToast('Contexte WebGL perdu. Rechargez la page pour relancer la simulation.', 60000); if (game.state === 'playing') pauseGame(); });
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    resumeOnRestore = game.state === 'playing' && !game.ending;
+    if (game.state === 'playing') pauseGame();
+    showToast('Connexion graphique interrompue. Récupération en cours… Rechargez la page si le jeu ne revient pas.', 60000);
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    renderer.recover(); game.rebuildGraphics(); resize();
+    if (resumeOnRestore && game.state === 'paused') resumeGame();
+    resumeOnRestore = false;
+    showToast('Rendu graphique rétabli en mode compatibilité.', 3200);
+  });
 
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -189,7 +200,7 @@ function boot() {
   }
   resize(); selectMission(selected, true);
   requestAnimationFrame(frame);
-  window.__NEON_ARMOR__ = { game, renderer, input, audio, hud, startSelected, selectMission, setMode, pauseGame, resumeGame, toMenu };
+  window.__NEON_ARMOR__ = { game, renderer, input, audio, hud, startSelected, selectMission, setMode, pauseGame, resumeGame, toMenu, resize };
 }
 
 boot();

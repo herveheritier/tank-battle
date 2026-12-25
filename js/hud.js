@@ -21,7 +21,9 @@ export class HUD {
       statScore: $('stat-score'), statKills: $('stat-kills'), statTime: $('stat-time'), statDamage: $('stat-damage'), statTaken: $('stat-taken'), statPickups: $('stat-pickups'), btnNext: $('btn-next'),
       btnMute: $('btn-mute')
     };
-    this.ctx = this.el.minimap.getContext('2d');
+    // Canevas logiciel : évite le bug Chromium 158 de perte du processus GPU
+    // lors du dessin de chemins 2D accélérés (Skia/Ganesh).
+    this.ctx = this.el.minimap.getContext('2d', { willReadFrequently: true });
     for (const k of ['cannon', 'armor', 'motor']) {
       const host = $('pips-' + k); host.innerHTML = ''; const arr = [];
       for (let i = 0; i < 3; i++) { const s = document.createElement('span'); s.className = 'pip'; host.appendChild(s); arr.push(s); }

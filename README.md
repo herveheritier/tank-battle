@@ -107,4 +107,8 @@ js/missions.js        définition des trois missions
 - Le rendu utilise un tampon MSAA 4× quand il est disponible, puis un bloom en deux passes.
 - La résolution est plafonnée à environ 2,7 millions de pixels pour limiter la charge GPU.
 - Le jeu se met en pause automatiquement quand l'onglet devient invisible.
-- En cas de perte du contexte WebGL, un message invite à recharger la page.
+- Le radar est dessiné dans un canevas 2D en mode logiciel (`willReadFrequently`), pour éviter
+  un bug de Chromium 158 lié au dessin 2D accéléré qui peut faire tomber le processus graphique.
+- Si le contexte WebGL est perdu (redémarrage du processus graphique), le jeu se met en pause,
+  puis reprend automatiquement au retour du contexte en mode compatibilité (sans MSAA et avec
+  une résolution réduite).
