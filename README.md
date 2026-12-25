@@ -1,0 +1,102 @@
+# NEON ARMOR
+
+Jeu web de bataille de tanks 3D en filaire néon, écrit en **JavaScript natif, WebGL 2 et Web Audio**.
+Aucune bibliothèque externe, aucun moteur, aucune image ni aucun son externe.
+
+## Lancer le jeu
+
+Le jeu est constitué de fichiers statiques. Il faut le servir avec un petit serveur HTTP local
+(les modules JavaScript ne se chargent pas depuis `file://`).
+
+```bash
+cd neon-armor
+python3 -m http.server 8000
+```
+
+Ouvrir ensuite <http://localhost:8000> dans un navigateur récent compatible WebGL 2
+(Chrome, Edge, Firefox ou Safari récents). Cliquer sur **DÉPLOYER** pour démarrer :
+le clic déverrouille aussi l'audio du navigateur.
+
+Aucune installation, aucun `npm install`, aucune connexion réseau n'est nécessaire.
+
+## Ce que contient le jeu
+
+- **Rendu 3D filaire néon** : géométrie générée en code (tanks, arène, forteresse, réacteur, bonus).
+  Les faces sont dessinées en premier comme occultants sombres, puis seules les arêtes visibles
+  sont tracées par-dessus : les faces cachées et les arêtes masquées ne sont donc pas visibles.
+  Un bloom, un léger balayage et une vignette sont appliqués par post-traitement WebGL.
+- **Trois missions** :
+  1. *Escarmouche néon* — éliminer 6 tanks ennemis (drone, chasseur, titan).
+  2. *Défense du réacteur* — protéger le réacteur central pendant 80 secondes, en 3 vagues.
+  3. *Assaut de la forteresse* — détruire les 3 pylônes pour dissiper le bouclier du cœur,
+     neutraliser les deux tourelles sentinelles, puis détruire le cœur.
+- **Quatre modes de contrôle** : clavier, manette, souris, tactile (voir ci-dessous).
+- **Ambiance sonore procédurale** : moteur, chenilles, vent, tir de canon, explosions, impacts,
+  bouclier, réparation, ramassage de bonus, alarmes de vague et thèmes de victoire/défaite.
+  Tout est synthétisé avec des oscillateurs, du bruit filtré et des enveloppes Web Audio.
+- **Bonus au sol** : canon (+22 % de dégâts), blindage (+20 PV max, −10 % de dégâts par niveau),
+  moteur (+13 % de vitesse), kit de nanites (+1 kit, maximum 4). Chaque amélioration est plafonnée
+  au niveau 3 ; au-delà, le bonus est converti en points.
+- **Réparation et défense** :
+  - *Nanites* : maintenir la commande de réparation soigne jusqu'à 40 PV par kit. Le soin s'interrompt
+    si l'on relâche ou si l'on tire ; le reliquat du kit est conservé. La réparation ralentit le tank.
+  - *Phase* : bouclier temporaire de 3,5 s, sans dégâts, avec 14 s de recharge.
+- **Gestion des dégâts** : points de vie, réduction par blindage, Impacts, flash, secousse de caméra,
+  chiffres flottants, barres de vie des ennemis et des structures, bonus lâchés par les ennemis.
+- **Interface** : objectif et progression, score, état du tank, bonus, capacités, radar, journal
+  d'événements, bannières, pause, écran de fin avec statistiques et enchaînement des missions.
+  L'interface tactile s'adapte aux écrans mobiles en portrait et en paysage.
+
+## Contrôles
+
+| Mode | Conduire | Tourelle | Tirer | Réparer (nanites) | Bouclier (phase) | Pause |
+|---|---|---|---|---|---|---|
+| **Clavier** | ZQSD / WASD / flèches | Q / E | Espace ou Entrée | R maintenu | Maj | Échap ou P |
+| **Manette** | Stick gauche | Stick droit | RT / R2 ou A | X / Carré maintenu | B / Rond | Start |
+| **Souris** | Le tank roule vers le curseur | Vers le curseur | Clic gauche | Clic droit maintenu | Clic molette | Échap ou bouton HUD |
+| **Tactile** | Joystick gauche | Joystick droit (tire automatiquement) | Pousser le joystick droit | Bouton NANITES | Bouton PHASE | Bouton HUD |
+
+- En mode souris, le tank pivote d'abord vers le curseur, puis avance dès qu'il est aligné et
+  s'arrête à moins de 4 unités du point visé. Sans mouvement de souris, il reste immobile.
+- Le mode manette utilise la norme `Gamepad` standard. La connexion est détectée automatiquement.
+- La touche **M** coupe ou réactive le son dans tous les modes.
+- Le mode choisi, la mission, le volume et l'état du son sont mémorisés dans le navigateur.
+
+## Commandes utiles
+
+```bash
+python3 -m http.server 8000    # servir le jeu
+```
+
+## Organisation du projet
+
+```
+index.html            page, HUD, menus et contrôles tactiles
+css/style.css         interface néon, mises en page bureau et mobile
+js/main.js            démarrage, écrans, événements, boucle de jeu
+js/game.js            logique : joueur, ennemis, IA, tirs, dégâts, missions, caméra, rendu
+js/renderer.js        WebGL 2 : shaders, occultation, bloom, MSAA, lignes et particules
+js/mesh.js            générateur de maillages et modèles (tanks, forteresse, bonus…)
+js/math.js            matrices, angles, collisions segment/boîte et segment/cercle
+js/input.js           clavier, souris, manette, joysticks et boutons tactiles
+js/audio.js           synthèse sonore procédurale (Web Audio)
+js/hud.js             mise à jour du HUD, des étiquettes, du radar et des écrans de fin
+js/missions.js        définition des trois missions
+```
+
+## Personnalisation rapide
+
+- Missions, obstacles, points d'apparition, bonus initiaux : `js/missions.js`.
+- Statistiques des ennemis (PV, vitesse, cadence, dégâts, portée) : `ENEMY_DEFS` dans `js/game.js`.
+- Réglages du joueur (vitesse, cadence, dégâts, réparation, bouclier) : `_resetPlayer`, `_recalcPlayer`
+  et `_applyPickup` dans `js/game.js`.
+- Intensité du bloom et effets : `endScene` dans `js/renderer.js` et `render` dans `js/game.js`.
+- Volume : curseur dans le menu ou `js/audio.js`.
+
+## Remarques techniques
+
+- WebGL 2 est obligatoire ; un message clair s'affiche si le navigateur ne le fournit pas.
+- Le rendu utilise un tampon MSAA 4× quand il est disponible, puis un bloom en deux passes.
+- La résolution est plafonnée à environ 2,7 millions de pixels pour limiter la charge GPU.
+- Le jeu se met en pause automatiquement quand l'onglet devient invisible.
+- En cas de perte du contexte WebGL, un message invite à recharger la page.

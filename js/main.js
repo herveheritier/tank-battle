@@ -1,0 +1,195 @@
+import { Renderer } from './renderer.js';
+import { Input, MODE_INFO } from './input.js';
+import { AudioEngine } from './audio.js';
+import { HUD } from './hud.js';
+import { Game } from './game.js';
+import { MISSIONS, MISSION_BY_ID } from './missions.js';
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
+};
+
+function boot() {
+  const canvas = $('gl'), menu = $('menu'), pauseEl = $('pause'), endEl = $('end'), hudEl = $('hud'), touchEl = $('touch-controls');
+  let renderer;
+  try { renderer = new Renderer(canvas); }
+  catch (err) {
+    const t = $('toast'); if (t) { t.textContent = 'Impossible de démarrer le jeu : ' + err.message; t.classList.remove('hidden'); t.classList.add('fatal'); }
+    const b = $('btn-deploy'); if (b) { b.disabled = true; b.querySelector('span').textContent = 'WEBGL 2 REQUIS'; }
+    return;
+  }
+
+  const audio = new AudioEngine(), hud = new HUD();
+  let mode = store.get('na-mode', matchMedia('(pointer: coarse)').matches ? 'tactile' : 'clavier');
+  if (!MODE_INFO[mode]) mode = 'clavier';
+  let muted = store.get('na-muted', '0') === '1';
+  let volume = Math.max(0, Math.min(1, parseFloat(store.get('na-volume', '0.7')) || 0.7));
+  let selected = store.get('na-mission', 'escarmouche'); if (!MISSION_BY_ID[selected]) selected = 'escarmouche';
+  let last = performance.now(), uiKey = '';
+  audio.volume = volume; audio.muted = muted;
+
+  const input = new Input(canvas, {
+    onInteract: () => onInteract(),
+    togglePause: () => togglePause(),
+    toggleMute: () => setMuted(!muted),
+    onGamepadChange: (connected) => { updateGamepadUI(connected); if (connected) showToast('Manette connectée'); }
+  });
+  const game = new Game(renderer, input, audio, hud);
+  hud.game = game;
+
+  function onInteract() { audio.ensure(); audio.setVolume(volume); audio.setMuted(muted); }
+  function clickSound() { onInteract(); audio.uiClick(); }
+  function showToast(text, ms = 2400) { hud.toast(text, ms); }
+
+  /* ---------- Réglages audio ---------- */
+  function updateMuteUI() {
+    const btn = $('btn-mute'), ab = $('btn-audio-menu');
+    btn.textContent = muted ? '×' : '♪'; btn.classList.toggle('muted', muted);
+    btn.setAttribute('aria-label', muted ? 'Activer le son' : 'Couper le son'); btn.title = muted ? 'Son coupé (M)' : 'Son activé (M)';
+    ab.textContent = muted ? 'SON : COUPÉ' : 'SON : ACTIVÉ'; ab.setAttribute('aria-pressed', String(!muted)); ab.classList.toggle('off', muted);
+  }
+  function setMuted(m) {
+    muted = !!m; store.set('na-muted', muted ? '1' : '0'); audio.ensure(); audio.setMuted(muted); updateMuteUI();
+    if (!muted) audio.uiClick();
+    showToast(muted ? 'Son coupé' : 'Son activé', 1300);
+  }
+
+  /* ---------- Aide selon le mode ---------- */
+  function fillHelp(target, suffix = '') {
+    target.innerHTML = ''; const p = document.createElement('p'); p.textContent = MODE_INFO[mode].help + (suffix ? ' ' + suffix : ''); target.appendChild(p);
+    if (mode === 'gamepad') {
+      const s = document.createElement('p'); s.className = 'help-status ' + (input.gamepadConnected ? 'ok' : 'warn');
+      s.textContent = input.gamepadConnected ? 'Manette détectée : ' + (input.gamepadId || 'manette standard').slice(0, 46) : 'Aucune manette détectée. Branchez une manette puis appuyez sur un bouton.';
+      target.appendChild(s);
+    } else if (mode === 'tactile') {
+      const s = document.createElement('p'); s.className = 'help-status'; s.textContent = 'Astuce : sur ordinateur, les joysticks virtuels se manipulent aussi à la souris.'; target.appendChild(s);
+    }
+  }
+  function updateControlHelp() { fillHelp($('control-help')); if (game.state === 'paused') fillHelp($('pause-help'), 'La simulation est figée et le son est en pause.'); }
+  function updateGamepadUI() { updateControlHelp(); }
+
+  /* ---------- Missions & modes ---------- */
+  function renderMissionCards() {
+    const host = $('mission-list');
+    host.innerHTML = MISSIONS.map(m => `<button type="button" class="mission-card" role="radio" aria-checked="false" data-id="${m.id}" style="--accent:${m.accent}">
+      <span class="mc-index">${m.order}</span>
+      <span class="mc-body">
+        <span class="mc-top"><strong>${m.name}</strong><em>${m.kind}</em></span>
+        <span class="mc-desc">${m.description}</span>
+        <span class="mc-meta"><b class="mc-diff" aria-label="Difficulté ${m.difficulty} sur 3">${'◆'.repeat(m.difficulty)}${'◇'.repeat(3 - m.difficulty)}</b><span>${m.objective}</span></span>
+      </span>
+      <span class="mc-mark" aria-hidden="true">◆</span>
+    </button>`).join('');
+  }
+  function selectMission(id, quiet = false) {
+    if (!MISSION_BY_ID[id]) return;
+    selected = id; store.set('na-mission', id);
+    const m = MISSION_BY_ID[id];
+    document.querySelectorAll('.mission-card').forEach(c => { const on = c.dataset.id === id; c.classList.toggle('selected', on); c.setAttribute('aria-checked', String(on)); });
+    $('deploy-sub').textContent = m.name;
+    document.documentElement.style.setProperty('--mission-accent', m.accent);
+    if (!quiet) clickSound();
+  }
+  function setMode(m, quiet = false) {
+    if (!MODE_INFO[m]) return; mode = m; store.set('na-mode', m); input.setMode(m);
+    document.querySelectorAll('.mode-btn').forEach(b => { const on = b.dataset.mode === m; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
+    hud.setMode(m); updateControlHelp(); syncUi(true);
+    if (!quiet) clickSound();
+  }
+
+  /* ---------- Navigation entre écrans ---------- */
+  function syncUi(force = false) {
+    const ending = !!game.ending, screen = ending ? 'ending' : game.state, key = screen + '|' + mode + '|' + (game.missionId || '') + '|' + (game.player.alive ? 1 : 0) + '|' + (input.gamepadConnected ? 1 : 0);
+    if (!force && key === uiKey) return; uiKey = key;
+    document.body.dataset.screen = screen; document.body.dataset.mode = mode;
+    const showHud = ['playing', 'ending', 'paused'].includes(screen) && !!game.mission;
+    hudEl.classList.toggle('hidden', !showHud);
+    touchEl.classList.toggle('hidden', !(screen === 'playing' && mode === 'tactile' && game.player.alive));
+    if (screen !== 'playing' || ending) $('reticle').classList.add('hidden');
+    if (screen === 'menu') { menu.classList.remove('hidden'); pauseEl.classList.add('hidden'); }
+  }
+  function startSelected(id) {
+    if (!MISSION_BY_ID[id]) id = 'escarmouche';
+    selectMission(id, true);
+    onInteract(); audio.uiClick();
+    menu.classList.add('hidden'); pauseEl.classList.add('hidden'); endEl.classList.add('hidden'); hud.hideEnd();
+    hud.resetTransient(); input.setMode(mode); input.clearHeld(); input.centerPointer();
+    game.startMission(id);
+    hud.prepareMission(game); hud.setMode(mode);
+    last = performance.now(); syncUi(true);
+  }
+  function pauseGame() {
+    if (game.state !== 'playing' || game.ending) return;
+    game.state = 'paused'; input.clearHeld(); audio.setPaused(true);
+    fillHelp($('pause-help'), 'La simulation est figée et le son est en pause.');
+    pauseEl.classList.remove('hidden'); syncUi(true);
+  }
+  function resumeGame() {
+    if (game.state !== 'paused') return;
+    game.state = 'playing'; onInteract(); audio.setPaused(false); pauseEl.classList.add('hidden');
+    input.clearHeld(); input.centerPointer(); last = performance.now(); syncUi(true);
+  }
+  function togglePause() { if (game.state === 'playing' && !game.ending) pauseGame(); else if (game.state === 'paused') resumeGame(); }
+  function restartMission() { startSelected(game.missionId || selected); }
+  function toMenu() {
+    pauseEl.classList.add('hidden'); endEl.classList.add('hidden'); hud.hideEnd(); hud.resetTransient();
+    game.resetPreview(); input.clearHeld(); audio.ensure(); audio.setPaused(false);
+    menu.classList.remove('hidden'); selectMission(selected, true); last = performance.now(); syncUi(true);
+  }
+  function nextMission() {
+    const next = hud.el.btnNext.dataset.next; if (next && MISSION_BY_ID[next]) startSelected(next);
+  }
+
+  /* ---------- Événements ---------- */
+  renderMissionCards();
+  $('mission-list').addEventListener('click', (e) => { const c = e.target.closest('.mission-card'); if (c) selectMission(c.dataset.id); });
+  document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  $('btn-deploy').addEventListener('click', () => startSelected(selected));
+  $('btn-mute').addEventListener('click', () => setMuted(!muted));
+  $('btn-audio-menu').addEventListener('click', () => setMuted(!muted));
+  $('btn-pause').addEventListener('click', () => { clickSound(); pauseGame(); });
+  $('btn-resume').addEventListener('click', () => { clickSound(); resumeGame(); });
+  $('btn-restart-pause').addEventListener('click', () => restartMission());
+  $('btn-menu-pause').addEventListener('click', () => { clickSound(); toMenu(); });
+  $('btn-replay').addEventListener('click', () => restartMission());
+  $('btn-next').addEventListener('click', () => nextMission());
+  $('btn-menu-end').addEventListener('click', () => { clickSound(); toMenu(); });
+  $('volume').addEventListener('input', (e) => { volume = Math.max(0, Math.min(1, parseInt(e.target.value, 10) / 100)); store.set('na-volume', String(volume)); if (audio.ctx) audio.setVolume(volume); });
+  $('volume').addEventListener('change', () => { onInteract(); audio.uiClick(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'playing') pauseGame(); });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showToast('Contexte WebGL perdu. Rechargez la page pour relancer la simulation.', 60000); if (game.state === 'playing') pauseGame(); });
+
+  function resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.resize(w, h, window.devicePixelRatio || 1); game.resize(w, h);
+    if (game.state === 'paused') { game.render(renderer); hud.update(game); }
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+
+  /* ---------- Boucle principale ---------- */
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000)); last = now;
+    const ctrl = input.sample();
+    if (game.state === 'paused') { input.endFrame(); return; }
+    game.update(dt, ctrl); input.endFrame();
+    game.render(renderer); hud.update(game); syncUi();
+  }
+
+  /* ---------- Initialisation ---------- */
+  $('volume').value = String(Math.round(volume * 100));
+  updateMuteUI(); setModeQuiet();
+  function setModeQuiet() {
+    input.mode = mode; input.centerPointer();
+    document.querySelectorAll('.mode-btn').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
+    hud.setMode(mode); selectMission(selected, true); updateControlHelp(); syncUi(true);
+  }
+  resize(); selectMission(selected, true);
+  requestAnimationFrame(frame);
+  window.__NEON_ARMOR__ = { game, renderer, input, audio, hud, startSelected, selectMission, setMode, pauseGame, resumeGame, toMenu };
+}
+
+boot();

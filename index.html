@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#05030d">
+  <meta name="description" content="NEON ARMOR : jeu webgl de bataille de tanks 3D en filaire néon, avec quatre modes de contrôle, trois missions et audio procédural. Sans bibliothèque externe.">
+  <title>NEON ARMOR — Bataille de tanks filaire</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2305030d'/%3E%3Cpath d='M32 8 56 32 32 56 8 32Z' fill='none' stroke='%232df3ff' stroke-width='4'/%3E%3Cpath d='M32 20 44 32 32 44 20 32Z' fill='%23ff2bd6'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="menu" data-mode="clavier">
+  <div id="app">
+    <canvas id="gl" aria-label="Arène 3D filaire de bataille de tanks"></canvas>
+    <div id="fx-scan" aria-hidden="true"></div>
+    <div id="world-ui" aria-hidden="true"></div>
+    <div id="reticle" class="hidden" aria-hidden="true"><span></span></div>
+
+    <div id="hud" class="hidden">
+      <section class="panel objective-panel" aria-label="Objectif de mission">
+        <div class="eyebrow"><span id="hud-mission-index">01</span><i>//</i><span id="hud-mission-kind">ÉLIMINATION</span></div>
+        <h2 id="hud-mission-name">Escarmouche néon</h2>
+        <p id="hud-objective" class="objective-text">Détruire les 6 tanks ennemis.</p>
+        <div class="progress-row">
+          <div class="bar"><i id="hud-bar"></i></div>
+          <span id="hud-progress-text">0 / 6</span>
+        </div>
+        <div id="hud-subrow" class="progress-row subrow hidden">
+          <span id="hud-sub-label">RÉACTEUR</span>
+          <div class="bar small"><i id="hud-sub-fill"></i></div>
+          <span id="hud-sub-text">320 / 320</span>
+        </div>
+      </section>
+
+      <div class="hud-top-right">
+        <div class="score-box"><span>SCORE</span><strong id="hud-score">000000</strong></div>
+        <button id="btn-mute" class="icon-btn" type="button" aria-label="Couper le son" title="Son (M)">♪</button>
+        <button id="btn-pause" class="icon-btn" type="button" aria-label="Mettre en pause" title="Pause (Échap)">Ⅱ</button>
+      </div>
+
+      <section id="status-panel" class="panel status-panel" aria-label="État du tank">
+        <div class="status-head"><span class="callsign">VANGUARD <i>//</i> T-01</span><strong id="hud-hp-text">100 / 100</strong></div>
+        <div class="hp-row">
+          <div class="hp-bar"><i id="hud-hp-fill"></i></div><span id="hud-hp-pct">100%</span>
+        </div>
+        <div class="chips">
+          <div class="chip"><b>CANON</b><span class="pips" id="pips-cannon"></span></div>
+          <div class="chip"><b>BLINDAGE</b><span class="pips" id="pips-armor"></span></div>
+          <div class="chip"><b>MOTEUR</b><span class="pips" id="pips-motor"></span></div>
+        </div>
+        <div class="abilities">
+          <div id="ability-shield" class="ability ready">
+            <div class="ability-top"><span>PHASE</span><em id="ability-shield-text">PRÊT</em></div>
+            <div class="mini-bar"><i id="ability-shield-fill"></i></div>
+          </div>
+          <div id="ability-repair" class="ability ready">
+            <div class="ability-top"><span>NANITES</span><em id="ability-repair-text">2 KITS</em></div>
+            <div class="mini-bar"><i id="ability-repair-fill"></i></div>
+          </div>
+        </div>
+        <p id="hud-hint" class="hud-hint"></p>
+      </section>
+
+      <section class="panel minimap-wrap" id="minimap-wrap" aria-label="Radar tactique">
+        <div class="minimap-head"><span>RADAR</span><i>LIVE</i></div>
+        <canvas id="minimap" width="180" height="180"></canvas>
+      </section>
+
+      <div id="event-feed" aria-live="polite"></div>
+      <div id="banner" class="banner hidden" role="status"></div>
+    </div>
+
+    <div id="touch-controls" class="hidden">
+      <div class="stick-wrap left">
+        <div id="stick-move" class="stick" aria-label="Joystick de déplacement"><span class="stick-arrows" aria-hidden="true">▲<br>◀ ● ▶<br>▼</span><div id="knob-move" class="stick-knob"></div></div>
+        <span class="stick-label">CONDUIRE</span>
+      </div>
+      <div class="stick-wrap right">
+        <div id="stick-aim" class="stick aim" aria-label="Joystick de visée et de tir"><span class="stick-arrows aim-mark" aria-hidden="true">◎</span><div id="knob-aim" class="stick-knob"></div></div>
+        <span class="stick-label">VISER · TIR</span>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-repair" class="touch-btn repair" type="button"><b>NANITES</b><small id="touch-repair-sub">2 KITS</small></button>
+        <button id="touch-shield" class="touch-btn shield" type="button"><b>PHASE</b><small id="touch-shield-sub">PRÊT</small></button>
+      </div>
+    </div>
+
+    <div id="menu" class="screen">
+      <div class="menu-shell">
+        <header class="menu-header">
+          <div class="brand">
+            <div class="brand-kicker"><span class="dot"></span>SIMULATION TACTIQUE <i>//</i> SECTEUR 7G</div>
+            <h1>NEON <span>ARMOR</span></h1>
+            <p class="brand-sub">Bataille de tanks 3D en filaire néon. WebGL 2 natif. Zéro bibliothèque externe.</p>
+          </div>
+          <div class="menu-meta" aria-hidden="true"><span>3 MISSIONS</span><span>4 CONTRÔLES</span><span>AUDIO PROCÉDURAL</span></div>
+        </header>
+
+        <div class="menu-grid">
+          <section class="panel missions-panel" aria-labelledby="missions-title">
+            <div class="panel-title"><span>01</span><h2 id="missions-title">Choisir une mission</h2><i>3 scénarios</i></div>
+            <div id="mission-list" class="mission-list" role="radiogroup" aria-label="Missions"></div>
+          </section>
+
+          <aside class="panel setup-panel" aria-labelledby="setup-title">
+            <div class="panel-title"><span>02</span><h2 id="setup-title">Configurer le déploiement</h2></div>
+            <h3 class="field-label">Mode de contrôle</h3>
+            <div id="mode-list" class="mode-list" role="radiogroup" aria-label="Mode de contrôle">
+              <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="clavier"><b>CLAVIER</b><small>ZQSD · Q/E · Espace</small></button>
+              <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="gamepad"><b>MANETTE</b><small>Sticks · RT · X · B</small></button>
+              <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="souris"><b>SOURIS</b><small>Curseur · clics</small></button>
+              <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="tactile"><b>TACTILE</b><small>2 joysticks · boutons</small></button>
+            </div>
+            <div id="control-help" class="control-help" aria-live="polite"></div>
+
+            <div class="audio-row">
+              <button id="btn-audio-menu" class="toggle-btn" type="button" aria-pressed="true">SON : ACTIVÉ</button>
+              <label class="volume" for="volume">VOLUME <input id="volume" type="range" min="0" max="100" step="1" value="70"></label>
+            </div>
+
+            <button id="btn-deploy" class="btn-primary" type="button"><span>DÉPLOYER</span><small id="deploy-sub">Escarmouche néon</small></button>
+
+            <div class="legend" aria-label="Bonus au sol">
+              <span class="lg-title">BONUS AU SOL</span>
+              <span class="lg cannon">◆ CANON <i>+22 % dégâts</i></span>
+              <span class="lg armor">■ BLINDAGE <i>+20 PV · −10 % dégâts</i></span>
+              <span class="lg motor">▲ MOTEUR <i>+13 % vitesse</i></span>
+              <span class="lg repair">✚ RÉPARATION <i>+1 kit</i></span>
+            </div>
+          </aside>
+        </div>
+
+        <footer class="menu-footer">
+          <span><b>FILAIRE À FACES CACHÉES</b> : seules les arêtes visibles sont dessinées.</span>
+          <span><b>ÉCHAP</b> : pause · <b>M</b> : son</span>
+        </footer>
+      </div>
+    </div>
+
+    <div id="pause" class="screen overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="panel modal pause-modal">
+        <div class="eyebrow">SIMULATION FIGÉE</div>
+        <h2 id="pause-title">PAUSE</h2>
+        <div id="pause-help" class="control-help"></div>
+        <div class="modal-actions">
+          <button id="btn-resume" class="btn-primary" type="button"><span>REPRENDRE</span></button>
+          <button id="btn-restart-pause" class="btn-ghost" type="button">RECOMMENCER</button>
+          <button id="btn-menu-pause" class="btn-ghost" type="button">RETOUR AU MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="end" class="screen overlay hidden" role="dialog" aria-modal="true" aria-labelledby="end-title">
+      <div id="end-card" class="panel modal end-modal">
+        <div class="eyebrow" id="end-kicker">MISSION ACCOMPLIE</div>
+        <h2 id="end-title">SECTEUR SÉCURISÉ</h2>
+        <p id="end-reason" class="end-reason"></p>
+        <div class="end-stats">
+          <div><span>SCORE</span><strong id="stat-score">0</strong></div>
+          <div><span>TANKS DÉTRUITS</span><strong id="stat-kills">0</strong></div>
+          <div><span>TEMPS</span><strong id="stat-time">00:00</strong></div>
+          <div><span>DÉGÂTS INFLIGÉS</span><strong id="stat-damage">0</strong></div>
+          <div><span>DÉGÂTS SUBIS</span><strong id="stat-taken">0</strong></div>
+          <div><span>BONUS RAMASSÉS</span><strong id="stat-pickups">0</strong></div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-replay" class="btn-primary" type="button"><span>REJOUER</span></button>
+          <button id="btn-next" class="btn-ghost hidden" type="button">MISSION SUIVANTE</button>
+          <button id="btn-menu-end" class="btn-ghost" type="button">MENU PRINCIPAL</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="hidden" role="status"></div>
+  </div>
+  <noscript><p class="noscript">NEON ARMOR a besoin de JavaScript et de WebGL 2 pour fonctionner.</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
