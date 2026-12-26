@@ -90,6 +90,7 @@ export class Game {
       this.meshes.playerHull = this.renderer.createMesh(buildPlayerHull(0));
       this.meshes.playerTurret = this.renderer.createMesh(buildPlayerTurret(0));
     }
+    this.player.turretWorld = normAngle(this.player.yaw + this.player.turretYaw);
     this._recalcPlayer();
   }
   _recalcPlayer() {
@@ -125,7 +126,10 @@ export class Game {
   }
 
   setRole(role) {
-    if (role === 'pilote' || role === 'canonnier') this.role = role;
+    if (role === 'pilote' || role === 'canonnier') {
+      this.role = role;
+      if (role === 'canonnier' && this.player) this.player.turretWorld = normAngle(this.player.yaw + this.player.turretYaw);
+    }
     return this.role;
   }
 
@@ -432,14 +436,16 @@ export class Game {
       wantFire = this._aiTurret(dt, p).fire;
     } else {
       // Le joueur vise et tire ; le pilote IA conduit.
+      // La tourelle est stabilisée en direction du monde : elle ne tourne pas avec le char.
       if (aimHit) {
         const desired = Math.atan2(aimHit.x - p.x, aimHit.z - p.z);
-        p.turretYaw = turnToward(p.turretYaw, angleDiff(desired, p.yaw), p.turretRate * dt);
+        p.turretWorld = normAngle(turnToward(p.turretWorld, desired, p.turretRate * dt));
         p.aim = ramp(p.aim, 0, 6.0, 6.0);
       } else {
         p.aim = ramp(p.aim, curve(turretInput), 4.4, 6.0);
-        if (Math.abs(p.aim) > 0.002) p.turretYaw = normAngle(p.turretYaw + p.aim * p.turretRate * 0.82 * dt);
+        if (Math.abs(p.aim) > 0.002) p.turretWorld = normAngle(p.turretWorld + p.aim * p.turretRate * 0.82 * dt);
       }
+      p.turretYaw = normAngle(p.turretWorld - p.yaw);
       const drive = this._aiDrive(dt, p);
       moveInput = drive.move; turnInput = drive.turn; wantFire = !!ctrl.fire;
     }
@@ -460,6 +466,7 @@ export class Game {
     const targetSpeed = (throttle >= 0 ? throttle * p.speedMax : throttle * p.speedMax * 0.62) * slow;
     p.speed = damp(p.speed, targetSpeed, Math.abs(throttle) > 0.02 ? 2.6 : 3.6, dt);
     p.yaw = normAngle(p.yaw + p.steer * p.turnRate * dt * (p.repairing ? 0.7 : 1));
+    if (!isPilot) p.turretYaw = normAngle(p.turretWorld - p.yaw);
     p.lastMoveInput = throttle;
     p.x += Math.sin(p.yaw) * p.speed * dt; p.z += Math.cos(p.yaw) * p.speed * dt;
     if (this._resolveTank(p, p.radius)) p.speed *= 0.7;
