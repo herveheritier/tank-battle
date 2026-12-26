@@ -41,6 +41,7 @@
 
       <section id="status-panel" class="panel status-panel" aria-label="État du tank">
         <div class="status-head"><span class="callsign">VANGUARD <i>//</i> T-01</span><strong id="hud-hp-text">100 / 100</strong></div>
+        <div class="role-line"><span>RÔLE</span><strong id="hud-role">PILOTE</strong><em id="hud-role-sub">IA : CANONNIER</em></div>
         <div class="hp-row">
           <div class="hp-bar"><i id="hud-hp-fill"></i></div><span id="hud-hp-pct">100%</span>
         </div>
@@ -113,6 +114,9 @@
               <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="tactile"><b>TACTILE</b><small>2 joysticks · boutons</small></button>
             </div>
             <div id="control-help" class="control-help" aria-live="polite"></div>
+
+            <h3 class="field-label">Rôle dans le tank</h3>
+            <div id="role-list" class="mode-list role-list" role="radiogroup" aria-label="Rôle dans le tank"></div>
 
             <h3 class="field-label">Caméra</h3>
             <div id="cam-list" class="cam-list" role="radiogroup" aria-label="Caméra"></div>

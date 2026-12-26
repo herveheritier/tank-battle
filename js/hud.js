@@ -1,4 +1,4 @@
-import { MODE_INFO } from './input.js';
+import { MODE_INFO, ROLE_INFO, roleHelp } from './input.js';
 import { PICKUP_COLORS } from './mesh.js';
 import { clamp } from './math.js';
 
@@ -8,7 +8,7 @@ const fmtScore = (n) => Math.round(n).toLocaleString('fr-FR');
 
 export class HUD {
   constructor() {
-    this.game = null; this.mode = 'clavier'; this._missionId = null; this.tags = new Map(); this._pips = {};
+    this.game = null; this.mode = 'clavier'; this.role = 'pilote'; this._missionId = null; this.tags = new Map(); this._pips = {};
     this.el = {
       hud: $('hud'), worldUi: $('world-ui'), reticle: $('reticle'), missionIndex: $('hud-mission-index'), missionKind: $('hud-mission-kind'),
       missionName: $('hud-mission-name'), objective: $('hud-objective'), bar: $('hud-bar'), progressText: $('hud-progress-text'),
@@ -19,7 +19,7 @@ export class HUD {
       touchRepair: $('touch-repair'), touchRepairSub: $('touch-repair-sub'), touchShield: $('touch-shield'), touchShieldSub: $('touch-shield-sub'),
       end: $('end'), endCard: $('end-card'), endKicker: $('end-kicker'), endTitle: $('end-title'), endReason: $('end-reason'),
       statScore: $('stat-score'), statKills: $('stat-kills'), statTime: $('stat-time'), statDamage: $('stat-damage'), statTaken: $('stat-taken'), statPickups: $('stat-pickups'), btnNext: $('btn-next'),
-      btnMute: $('btn-mute')
+      btnMute: $('btn-mute'), role: $('hud-role'), roleSub: $('hud-role-sub')
     };
     // Canevas logiciel : évite le bug Chromium 158 de perte du processus GPU
     // lors du dessin de chemins 2D accélérés (Skia/Ganesh).
@@ -31,7 +31,14 @@ export class HUD {
     }
     this._toastTimer = 0; this._bannerTimer = 0;
   }
-  setMode(mode) { this.mode = mode; this.el.hint.textContent = MODE_INFO[mode]?.help || ''; }
+  setMode(mode) { this.mode = mode; this._refreshHint(); }
+  setRole(role) {
+    if (!ROLE_INFO[role]) return; this.role = role;
+    if (this.el.role) this.el.role.textContent = ROLE_INFO[role].name;
+    if (this.el.roleSub) this.el.roleSub.textContent = ROLE_INFO[role].sub;
+    this._refreshHint();
+  }
+  _refreshHint() { this.el.hint.textContent = roleHelp(this.mode, this.role); }
 
   resetTransient() {
     this.clearTags(); this.el.worldUi.innerHTML = ''; this.el.feed.innerHTML = ''; this.el.banner.classList.add('hidden'); this._missionId = null;

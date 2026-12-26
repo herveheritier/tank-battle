@@ -38,6 +38,10 @@ Aucune installation, aucun `npm install`, aucune connexion réseau n'est nécess
   2. *Défense du réacteur* — protéger le réacteur central pendant 80 secondes, en 3 vagues.
   3. *Assaut de la forteresse* — détruire les 3 pylônes pour dissiper le bouclier du cœur,
      neutraliser les deux tourelles sentinelles, puis détruire le cœur.
+- **Deux rôles dans le tank** : le joueur choisit **PILOTE** ou **CANONNIER** dans le menu.
+  - *PILOTE* : le joueur conduit le char ; le canonnier IA choisit la cible, oriente la tourelle et tire.
+  - *CANONNIER* : le joueur vise et tire ; le pilote IA conduit le char, approche les cibles et évite les obstacles.
+  Les capacités (nanites, phase) restent au joueur dans les deux rôles. Le rôle est mémorisé dans le navigateur.
 - **Quatre modes de contrôle** : clavier, manette, souris, tactile (voir ci-dessous).
 - **Cinq caméras** : poursuite, embarquée (dans l’axe du canon), éloignée, plongée (vue du dessus)
   et orbitale (panorama tournant autour du tank). La caméra se change en jeu avec **C**,
@@ -60,6 +64,10 @@ Aucune installation, aucun `npm install`, aucune connexion réseau n'est nécess
   L'interface tactile s'adapte aux écrans mobiles en portrait et en paysage.
 
 ## Contrôles
+
+Les touches ci-dessous sont celles du poste tenu par le joueur : en **PILOTE**, la tourelle et le tir sont
+confiés à l'IA ; en **CANONNIER**, la conduite est confiée à l'IA. En mode souris, le curseur conduit le tank
+pour le pilote et vise pour le canonnier.
 
 | Mode | Conduire | Tourelle | Tirer | Réparer (nanites) | Bouclier (phase) | Pause |
 |---|---|---|---|---|---|---|

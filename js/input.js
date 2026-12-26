@@ -19,6 +19,30 @@ export const MODE_INFO = {
   }
 };
 
+export const ROLE_INFO = {
+  pilote: {
+    name: 'PILOTE', sub: 'IA : CANONNIER', short: 'Conduire · canonnier IA',
+    help: {
+      clavier: 'PILOTE — ZQSD / flèches : conduire · R maintenu : nanites · Maj : phase · C : caméra · Le canonnier IA vise et tire à votre place.',
+      gamepad: 'PILOTE — Stick gauche : conduire · X maintenu : nanites · B : phase · Y : caméra · Le canonnier IA vise et tire à votre place.',
+      souris: 'PILOTE — Le tank roule vers le curseur · Clic droit maintenu : nanites · Clic molette : phase · C : caméra · Le canonnier IA vise et tire à votre place.',
+      tactile: 'PILOTE — Joystick gauche : conduire · NANITES : réparer · PHASE : bouclier · Le canonnier IA vise et tire à votre place.'
+    }
+  },
+  canonnier: {
+    name: 'CANONNIER', sub: 'IA : PILOTE', short: 'Viser et tirer · pilote IA',
+    help: {
+      clavier: 'CANONNIER — Q / E : tourelle · Espace ou Entrée : tirer · R maintenu : nanites · Maj : phase · C : caméra · Le pilote IA conduit le char.',
+      gamepad: 'CANONNIER — Stick droit : tourelle · RT ou A : tirer · X maintenu : nanites · B : phase · Y : caméra · Le pilote IA conduit le char.',
+      souris: 'CANONNIER — Curseur : viser · Clic gauche : tirer · Clic droit maintenu : nanites · Clic molette : phase · C : caméra · Le pilote IA conduit le char.',
+      tactile: 'CANONNIER — Joystick droit : viser et tirer (auto) · NANITES : réparer · PHASE : bouclier · Le pilote IA conduit le char.'
+    }
+  }
+};
+export function roleHelp(mode, role) {
+  return ROLE_INFO[role]?.help[mode] || ROLE_INFO.pilote.help[mode] || MODE_INFO[mode]?.help || '';
+}
+
 export class Input {
   constructor(canvas, callbacks = {}) {
     this.canvas = canvas; this.callbacks = callbacks; this.mode = 'clavier';

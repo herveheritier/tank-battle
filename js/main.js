@@ -1,5 +1,5 @@
 import { Renderer } from './renderer.js';
-import { Input, MODE_INFO } from './input.js';
+import { Input, MODE_INFO, ROLE_INFO, roleHelp } from './input.js';
 import { AudioEngine } from './audio.js';
 import { HUD } from './hud.js';
 import { Game, CAMERA_MODES, CAMERA_INFO } from './game.js';
@@ -24,6 +24,7 @@ function boot() {
   const audio = new AudioEngine(), hud = new HUD();
   let mode = store.get('na-mode', matchMedia('(pointer: coarse)').matches ? 'tactile' : 'clavier');
   if (!MODE_INFO[mode]) mode = 'clavier';
+  let role = store.get('na-role', 'pilote'); if (!ROLE_INFO[role]) role = 'pilote';
   let muted = store.get('na-muted', '0') === '1';
   let volume = Math.max(0, Math.min(1, parseFloat(store.get('na-volume', '0.7')) || 0.7));
   let selected = store.get('na-mission', 'escarmouche'); if (!MISSION_BY_ID[selected]) selected = 'escarmouche';
@@ -60,7 +61,7 @@ function boot() {
 
   /* ---------- Aide selon le mode ---------- */
   function fillHelp(target, suffix = '') {
-    target.innerHTML = ''; const p = document.createElement('p'); p.textContent = MODE_INFO[mode].help + (suffix ? ' ' + suffix : ''); target.appendChild(p);
+    target.innerHTML = ''; const p = document.createElement('p'); p.textContent = roleHelp(mode, role) + (suffix ? ' ' + suffix : ''); target.appendChild(p);
     if (mode === 'gamepad') {
       const s = document.createElement('p'); s.className = 'help-status ' + (input.gamepadConnected ? 'ok' : 'warn');
       s.textContent = input.gamepadConnected ? 'Manette détectée : ' + (input.gamepadId || 'manette standard').slice(0, 46) : 'Aucune manette détectée. Branchez une manette puis appuyez sur un bouton.';
@@ -96,8 +97,24 @@ function boot() {
   }
   function setMode(m, quiet = false) {
     if (!MODE_INFO[m]) return; mode = m; store.set('na-mode', m); input.setMode(m);
-    document.querySelectorAll('.mode-btn').forEach(b => { const on = b.dataset.mode === m; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
+    document.querySelectorAll('.mode-btn[data-mode]').forEach(b => { const on = b.dataset.mode === m; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
     hud.setMode(m); updateControlHelp(); syncUi(true);
+    if (!quiet) clickSound();
+  }
+
+  /* ---------- Rôle dans le tank ---------- */
+  function renderRoleChoices() {
+    const host = $('role-list'); if (!host) return;
+    host.innerHTML = Object.entries(ROLE_INFO).map(([id, r]) => `<button type="button" class="mode-btn role-opt" role="radio" aria-checked="false" data-role="${id}"><b>${r.name}</b><small>${r.short}</small></button>`).join('');
+  }
+  function updateRoleUI() {
+    document.querySelectorAll('.role-opt').forEach(b => { const on = b.dataset.role === role; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
+    document.body.dataset.role = role;
+  }
+  function setRole(r, quiet = false) {
+    if (!ROLE_INFO[r]) return;
+    role = r; store.set('na-role', r);
+    game.setRole(r); hud.setRole(r); updateRoleUI(); updateControlHelp(); syncUi(true);
     if (!quiet) clickSound();
   }
 
@@ -124,9 +141,9 @@ function boot() {
 
   /* ---------- Navigation entre écrans ---------- */
   function syncUi(force = false) {
-    const ending = !!game.ending, screen = ending ? 'ending' : game.state, key = screen + '|' + mode + '|' + (game.missionId || '') + '|' + (game.player.alive ? 1 : 0) + '|' + (input.gamepadConnected ? 1 : 0);
+    const ending = !!game.ending, screen = ending ? 'ending' : game.state, key = screen + '|' + mode + '|' + role + '|' + (game.missionId || '') + '|' + (game.player.alive ? 1 : 0) + '|' + (input.gamepadConnected ? 1 : 0);
     if (!force && key === uiKey) return; uiKey = key;
-    document.body.dataset.screen = screen; document.body.dataset.mode = mode;
+    document.body.dataset.screen = screen; document.body.dataset.mode = mode; document.body.dataset.role = role;
     const showHud = ['playing', 'ending', 'paused'].includes(screen) && !!game.mission;
     hudEl.classList.toggle('hidden', !showHud);
     touchEl.classList.toggle('hidden', !(screen === 'playing' && mode === 'tactile' && game.player.alive));
@@ -139,8 +156,9 @@ function boot() {
     onInteract(); audio.uiClick();
     menu.classList.add('hidden'); pauseEl.classList.add('hidden'); endEl.classList.add('hidden'); hud.hideEnd();
     hud.resetTransient(); input.setMode(mode); input.clearHeld(); input.centerPointer();
+    game.setRole(role);
     game.startMission(id);
-    hud.prepareMission(game); hud.setMode(mode);
+    hud.prepareMission(game); hud.setRole(role); hud.setMode(mode);
     last = performance.now(); syncUi(true);
   }
   function pauseGame() {
@@ -166,9 +184,10 @@ function boot() {
   }
 
   /* ---------- Événements ---------- */
-  renderMissionCards(); renderCamChoices();
+  renderMissionCards(); renderRoleChoices(); renderCamChoices(); updateRoleUI();
   $('mission-list').addEventListener('click', (e) => { const c = e.target.closest('.mission-card'); if (c) selectMission(c.dataset.id); });
-  document.querySelectorAll('.mode-btn:not(.cam-opt)').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  document.querySelectorAll('.mode-btn[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  $('role-list').addEventListener('click', (e) => { const b = e.target.closest('.role-opt'); if (b) setRole(b.dataset.role); });
   $('cam-list').addEventListener('click', (e) => { const b = e.target.closest('.cam-opt'); if (b) setCamera(b.dataset.cam); });
   $('btn-cam').addEventListener('click', () => cycleCamera());
   $('btn-deploy').addEventListener('click', () => startSelected(selected));
@@ -221,8 +240,8 @@ function boot() {
   updateMuteUI(); setModeQuiet();
   function setModeQuiet() {
     input.mode = mode; input.centerPointer();
-    document.querySelectorAll('.mode-btn:not(.cam-opt)').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
-    hud.setMode(mode); selectMission(selected, true); updateControlHelp(); syncUi(true);
+    document.querySelectorAll('.mode-btn[data-mode]').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
+    game.setRole(role); hud.setRole(role); hud.setMode(mode); selectMission(selected, true); updateControlHelp(); syncUi(true);
   }
   resize(); selectMission(selected, true);
   requestAnimationFrame(frame);

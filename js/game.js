@@ -34,7 +34,7 @@ function hexRgb(hex) {
 export class Game {
   constructor(renderer, input, audio, hud) {
     this.renderer = renderer; this.input = input; this.audio = audio; this.hud = hud;
-    this.state = 'menu'; this.mission = null; this.missionId = null; this.clock = 0; this.time = 0;
+    this.state = 'menu'; this.mission = null; this.missionId = null; this.clock = 0; this.time = 0; this.role = 'pilote';
     this.viewW = innerWidth; this.viewH = innerHeight;
     this.cam = { eye: [0, 4, 14], target: [0, 2, 0] };
     this.camMode = 'poursuite'; this.camOrbit = 0; this.camUp = [0, 1, 0]; this._camFrom = null; this._camBlend = 0;
@@ -82,7 +82,8 @@ export class Game {
       turnRate: 2.15, turretRate: 3.15, fireCooldown: 0, fireInterval: 0.68, baseInterval: 0.68,
       shieldTime: 0, shieldCooldown: 0, shieldDuration: 3.5, shieldMaxCooldown: 14,
       repairKits: mission.repairKits, repairRemaining: 0, repairing: false,
-      upgrades: { cannon: 0, armor: 0, motor: 0 }, hitFlash: 0, recoil: 0, alive: true, invuln: 0
+      upgrades: { cannon: 0, armor: 0, motor: 0 }, hitFlash: 0, recoil: 0, alive: true, invuln: 0,
+      aiOrbitDir: Math.random() < 0.5 ? -1 : 1, aiOrbitTimer: 0
     };
     if (old) {
       this.renderer.deleteMesh(this.meshes.playerHull); this.renderer.deleteMesh(this.meshes.playerTurret);
@@ -121,6 +122,11 @@ export class Game {
     }
     this.camMode = mode;
     return true;
+  }
+
+  setRole(role) {
+    if (role === 'pilote' || role === 'canonnier') this.role = role;
+    return this.role;
   }
 
   startMission(id) {
@@ -401,20 +407,10 @@ export class Game {
       this._ringBurst(p.x, p.z, COL.shield, 22, 3.6, 0.7); this.hud.feed('PHASE ACTIVÉE · 3,5 S D’INVULNÉRABILITÉ', 'shield');
       this.input?.rumble(0.3, 0.1, 80);
     }
-    let moveInput = ctrl.move, turnInput = ctrl.turn, turretInput = ctrl.turret || 0;
-    if (ctrl.aim) {
-      const hit = this.screenToGround(ctrl.aim.x, ctrl.aim.y, 0);
-      if (hit) {
-        const dx = hit.x - p.x, dz = hit.z - p.z, dist = Math.hypot(dx, dz), desired = Math.atan2(dx, dz);
-        p.turretYaw = turnToward(p.turretYaw, angleDiff(desired, p.yaw), p.turretRate * dt);
-        if (this.input?.mode === 'souris') {
-          // Pilotage à la souris : le tank pivote vers le curseur et avance dès qu'il est aligné.
-          const err = angleDiff(desired, p.yaw);
-          turnInput = clamp(err * 2.6, -1, 1);
-          moveInput = dist > 4.2 && Math.abs(err) < 1.2 ? clamp(dist / 8, 0.35, 1) * Math.max(0.25, Math.cos(err)) : 0;
-        }
-      }
-    }
+    // Deux rôles : le joueur tient soit le pilotage, soit la tourelle ; l'IA tient l'autre poste.
+    const isPilot = this.role === 'pilote';
+    const turretInput = ctrl.turret || 0;
+    let moveInput = 0, turnInput = 0, wantFire = false;
     // Commandes progressives : le moteur, la direction et la tourelle montent et redescendent en douceur.
     const curve = (v) => { v = clamp(v || 0, -1, 1); return Math.sign(v) * Math.pow(Math.abs(v), 1.35); };
     const ramp = (cur, target, up, down) => {
@@ -422,15 +418,35 @@ export class Game {
       const rising = target !== 0 && (cur === 0 || Math.sign(target) !== Math.sign(cur) || Math.abs(target) > Math.abs(cur));
       return damp(cur, target, rising ? up : down, dt);
     };
+    const aimHit = ctrl.aim ? this.screenToGround(ctrl.aim.x, ctrl.aim.y, 0) : null;
+    if (isPilot) {
+      // Le joueur conduit ; le canonnier IA vise et tire.
+      moveInput = ctrl.move; turnInput = ctrl.turn;
+      if (aimHit) {
+        // Pilotage à la souris : le tank pivote vers le curseur et avance dès qu'il est aligné.
+        const dx = aimHit.x - p.x, dz = aimHit.z - p.z, dist = Math.hypot(dx, dz), err = angleDiff(Math.atan2(dx, dz), p.yaw);
+        turnInput = clamp(err * 2.6, -1, 1);
+        moveInput = dist > 4.2 && Math.abs(err) < 1.2 ? clamp(dist / 8, 0.35, 1) * Math.max(0.25, Math.cos(err)) : 0;
+      }
+      p.aim = ramp(p.aim, 0, 6.0, 6.0);
+      wantFire = this._aiTurret(dt, p).fire;
+    } else {
+      // Le joueur vise et tire ; le pilote IA conduit.
+      if (aimHit) {
+        const desired = Math.atan2(aimHit.x - p.x, aimHit.z - p.z);
+        p.turretYaw = turnToward(p.turretYaw, angleDiff(desired, p.yaw), p.turretRate * dt);
+        p.aim = ramp(p.aim, 0, 6.0, 6.0);
+      } else {
+        p.aim = ramp(p.aim, curve(turretInput), 4.4, 6.0);
+        if (Math.abs(p.aim) > 0.002) p.turretYaw = normAngle(p.turretYaw + p.aim * p.turretRate * 0.82 * dt);
+      }
+      const drive = this._aiDrive(dt, p);
+      moveInput = drive.move; turnInput = drive.turn; wantFire = !!ctrl.fire;
+    }
     p.throttle = ramp(p.throttle, curve(moveInput), 2.0 + 0.4 * Math.abs(moveInput), 3.0);
     p.steer = ramp(p.steer, curve(turnInput), 3.0 + 0.4 * Math.abs(turnInput), 4.6);
-    if (ctrl.aim) p.aim = ramp(p.aim, 0, 6.0, 6.0);
-    else {
-      p.aim = ramp(p.aim, curve(turretInput), 4.4, 6.0);
-      if (Math.abs(p.aim) > 0.002) p.turretYaw = normAngle(p.turretYaw + p.aim * p.turretRate * 0.82 * dt);
-    }
     let fired = false;
-    if (ctrl.fire && p.fireCooldown <= 0) { p.repairing = false; this._firePlayerShell(); fired = true; }
+    if (wantFire && p.fireCooldown <= 0) { p.repairing = false; this._firePlayerShell(); fired = true; }
     if (ctrl.repairHeld && !fired && p.hp < p.maxHp && (p.repairRemaining > 0 || p.repairKits > 0)) {
       if (!p.repairing) { if (p.repairRemaining <= 0) { p.repairKits--; p.repairRemaining = 40; this.audio.repairStart(); } p.repairing = true; }
       const heal = Math.min(38 * dt, p.repairRemaining, p.maxHp - p.hp);
@@ -451,6 +467,84 @@ export class Game {
       this._addParticle(p.x - Math.sin(p.yaw) * 1.9 + rand(-1.2, 1.2), 0.16, p.z - Math.cos(p.yaw) * 1.9 + rand(-1.0, 1.0), rand(-0.5, 0.5), rand(0.5, 1.4), rand(-0.5, 0.5) - Math.cos(p.yaw), 0.55, 0.18, [0.1, 0.45, 0.85], 0, 1.4);
     }
   }
+  // IA canonnier (joueur pilote) : choisit une cible, oriente la tourelle et tire.
+  _aiTurret(dt, p) {
+    let tx = 0, tz = 0, ty = 1.8, bestScore = Infinity, found = false;
+    const pick = (x, z, y, boost) => {
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d < 2 || d > 58) return;
+      const s = d * boost;
+      if (s < bestScore) { bestScore = s; tx = x; tz = z; ty = y; found = true; }
+    };
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const d = Math.hypot(e.x - p.x, e.z - p.z), lt = d / 74 * 0.9;
+      pick(e.x + Math.sin(e.yaw) * e.moveSpeed * lt, e.z + Math.cos(e.yaw) * e.moveSpeed * lt, e.isTurret ? e.y + 2.2 : 1.7 * e.scale + 0.3, 0.85);
+    }
+    if (this.fortress) {
+      const f = this.fortress;
+      if (f.pylons.some(py => py.alive)) for (const py of f.pylons) if (py.alive) pick(py.x, py.z, 3.4, 1.0);
+      else if (f.core.alive) pick(f.core.x, f.core.z, f.core.y, 0.95);
+    }
+    if (!found) { p.aim = 0; return { fire: false }; }
+    const worldAim = Math.atan2(tx - p.x, tz - p.z);
+    p.turretYaw = normAngle(turnToward(p.turretYaw, angleDiff(worldAim, p.yaw), p.turretRate * dt));
+    const dist = Math.hypot(tx - p.x, tz - p.z);
+    const aligned = Math.abs(angleDiff(worldAim, p.yaw + p.turretYaw)) < 0.055;
+    if (!aligned || dist > 52 || dist < 3) return { fire: false };
+    const p0 = [p.x, 2.13, p.z], p1 = [tx, ty, tz];
+    for (const c of this.frameColliders) {
+      if (pointInAABB(tx, tz, c, 2.2) || pointInAABB(p.x, p.z, c, 2.9)) continue;
+      const t = segmentAABB(p0, p1, c);
+      if (t >= 0 && t < 0.985) return { fire: false };
+    }
+    return { fire: true };
+  }
+
+  // IA pilote (joueur canonnier) : conduit le char vers l'ennemi ou l'objectif, en évitant les obstacles.
+  _aiDrive(dt, p) {
+    let gx = null, gz = null, orbit = 20, near = null, nearScore = Infinity;
+    for (const e of this.enemies) {
+      if (!e.alive || e.isTurret) continue;
+      const d = Math.hypot(e.x - p.x, e.z - p.z);
+      const score = this.mission?.type === 'defend' && this.relay?.alive ? d + 0.7 * Math.hypot(e.x - this.relay.x, e.z - this.relay.z) : d;
+      if (score < nearScore) { nearScore = score; near = e; }
+    }
+    if (near && nearScore < 42) { gx = near.x; gz = near.z; orbit = 19; }
+    else if (this.fortress) {
+      const f = this.fortress, py = f.pylons.find(x => x.alive);
+      if (py) { gx = py.x; gz = py.z; orbit = 26; }
+      else if (f.core.alive) { gx = f.core.x; gz = f.core.z; orbit = 24; }
+      else if (near) { gx = near.x; gz = near.z; orbit = 19; }
+    } else if (near) { gx = near.x; gz = near.z; orbit = 19; }
+    else if (this.relay?.alive) { gx = this.relay.x; gz = this.relay.z; orbit = 12; }
+    if (gx === null) return { move: 0, turn: 0 };
+    const dx = gx - p.x, dz = gz - p.z, dist = Math.hypot(dx, dz) || 0.001, dirX = dx / dist, dirZ = dz / dist;
+    let mx = 0, mz = 0;
+    if (dist > orbit + 4) { mx += dirX; mz += dirZ; }
+    else if (dist < orbit - 6) { mx -= dirX; mz -= dirZ; }
+    mx += -dirZ * p.aiOrbitDir * 0.8; mz += dirX * p.aiOrbitDir * 0.8;
+    // Éviter les obstacles et les structures.
+    for (const c of this.frameColliders) {
+      const cx = clamp(p.x, c.x - c.hx, c.x + c.hx), cz = clamp(p.z, c.z - c.hz, c.z + c.hz);
+      let ox = p.x - cx, oz = p.z - cz; const margin = p.radius + 3.6, d = Math.hypot(ox, oz);
+      if (d < margin) {
+        if (d < 1e-3) { ox = dirX; oz = dirZ; }
+        const w = (margin - Math.max(d, 0.001)) / margin, len = Math.max(d, 0.001);
+        mx += ox / len * w * 2.6; mz += oz / len * w * 2.6;
+      }
+    }
+    // Rester à l'intérieur de l'arène.
+    const lim = (this.mission ? this.mission.half : 38) - 6;
+    if (Math.abs(p.x) > lim) mx -= Math.sign(p.x) * (Math.abs(p.x) - lim) * 0.4;
+    if (Math.abs(p.z) > lim) mz -= Math.sign(p.z) * (Math.abs(p.z) - lim) * 0.4;
+    const ml = Math.hypot(mx, mz); if (ml < 1e-4) { mx = dirX; mz = dirZ; } else { mx /= ml; mz /= ml; }
+    const err = angleDiff(Math.atan2(mx, mz), p.yaw);
+    p.aiOrbitTimer -= dt;
+    if (p.aiOrbitTimer <= 0) { p.aiOrbitTimer = rand(3, 6); if (Math.random() < 0.45) p.aiOrbitDir *= -1; }
+    return { move: Math.abs(err) < 1.5 ? clamp(Math.cos(err) * 1.15, 0, 1) : 0, turn: clamp(err * 2.4, -1, 1) };
+  }
+
   _firePlayerShell() {
     const p = this.player, tw = p.yaw + p.turretYaw, dx = Math.sin(tw), dz = Math.cos(tw);
     const tip = 3.42 + 0.35 * p.upgrades.cannon, ox = p.x + dx * tip, oy = 2.13, oz = p.z + dz * tip, sp = 74;

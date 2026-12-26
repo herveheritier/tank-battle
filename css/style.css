@@ -125,6 +125,9 @@ body[data-screen="playing"][data-mode="souris"] #gl { cursor: none; }
 .status-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; color: #9fb3d6; }
 .callsign { font-weight: 700; color: #cfe0fb; }
 .callsign i { font-style: normal; color: var(--cyan); }
+.role-line { display: flex; align-items: baseline; gap: 7px; margin: 2px 0 1px; font-size: 0.58rem; letter-spacing: 0.12em; text-transform: uppercase; color: #8fa6ca; }
+.role-line strong { font-size: 0.66rem; letter-spacing: 0.14em; color: #fff; text-shadow: 0 0 10px rgba(45, 243, 255, 0.55); }
+.role-line em { margin-left: auto; font-style: normal; color: #7f96bb; }
 #hud-hp-text { font-size: 0.82rem; letter-spacing: 0.05em; color: #fff; white-space: nowrap; }
 .hp-row { display: flex; align-items: center; gap: 9px; margin: 6px 0 9px; }
 .hp-bar { flex: 1; height: 13px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.1); overflow: hidden; clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
@@ -296,6 +299,8 @@ body[data-screen="playing"][data-mode="souris"] #gl { cursor: none; }
 .mode-btn.selected { border-color: var(--cyan); background: linear-gradient(135deg, rgba(45, 243, 255, 0.17), rgba(80, 100, 255, 0.08)); box-shadow: 0 0 20px rgba(45, 243, 255, 0.14), inset 0 0 18px rgba(45, 243, 255, 0.07); }
 .mode-btn.selected b { color: #fff; text-shadow: 0 0 12px rgba(45, 243, 255, 0.6); }
 .mode-btn.selected small { color: #a9eaf5; }
+body[data-role="canonnier"] #touch-controls .stick-wrap.left,
+body[data-role="pilote"] #touch-controls .stick-wrap.right { opacity: 0.28; pointer-events: none; }
 .control-help { min-height: 76px; margin-bottom: 11px; padding: 10px 12px; background: rgba(45, 243, 255, 0.045); border-left: 2px solid var(--cyan); font-size: 0.79rem; line-height: 1.55; color: #c4d5ef; }
 .control-help p { margin: 0; }
 .control-help p + p { margin-top: 5px; }
