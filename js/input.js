@@ -41,10 +41,10 @@ export const ROLE_INFO = {
   equipage: {
     name: 'ÉQUIPAGE', sub: 'PILOTE + CANONNIER', short: 'Conduire · viser · tirer',
     help: {
-      clavier: 'ÉQUIPAGE — ZQSD / flèches : conduire · Q / E : tourelle · Espace ou Entrée : tirer · R maintenu : nanites · Maj : phase · C : caméra · La tourelle reste stabilisée dans le monde.',
-      gamepad: 'ÉQUIPAGE — Stick gauche : conduire · Stick droit : tourelle · RT ou A : tirer · X maintenu : nanites · B : phase · Y : caméra · La tourelle reste stabilisée dans le monde.',
-      souris: 'ÉQUIPAGE — Le tank roule vers le curseur · Curseur : viser · Clic gauche : tirer · Clic droit maintenu : nanites · Clic molette : phase · C : caméra · La tourelle reste stabilisée dans le monde.',
-      tactile: 'ÉQUIPAGE — Joystick gauche : conduire · Joystick droit : viser et tirer (auto) · NANITES : réparer · PHASE : bouclier · La tourelle reste stabilisée dans le monde.'
+      clavier: 'ÉQUIPAGE — ZQSD / flèches : conduire · Q / E : tourelle · Espace ou Entrée : tirer · R maintenu : nanites · Maj : phase · C : caméra · La tourelle suit le char.',
+      gamepad: 'ÉQUIPAGE — Stick gauche : conduire · Stick droit : tourelle · RT ou A : tirer · X maintenu : nanites · B : phase · Y : caméra · La tourelle suit le char.',
+      souris: 'ÉQUIPAGE — Le tank roule vers le curseur · Curseur : viser · Clic gauche : tirer · Clic droit maintenu : nanites · Clic molette : phase · C : caméra · La tourelle suit le char.',
+      tactile: 'ÉQUIPAGE — Joystick gauche : conduire · Joystick droit : viser et tirer (auto) · NANITES : réparer · PHASE : bouclier · La tourelle suit le char.'
     }
   }
 };

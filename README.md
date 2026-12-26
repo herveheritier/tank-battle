@@ -41,8 +41,8 @@ Aucune installation, aucun `npm install`, aucune connexion réseau n'est nécess
 - **Trois rôles dans le tank** : le joueur choisit **PILOTE**, **CANONNIER** ou **ÉQUIPAGE** dans le menu.
   - *PILOTE* : le joueur conduit le char ; le canonnier IA choisit la cible, oriente la tourelle et tire.
   - *CANONNIER* : le joueur vise et tire ; le pilote IA conduit le char, approche les cibles et évite les obstacles.
-    La tourelle est stabilisée dans le monde : elle garde sa direction quand le char tourne.
-  - *ÉQUIPAGE* : le joueur conduit le char et tient la tourelle (aucune IA). La tourelle reste stabilisée dans le monde.
+    La tourelle suit le char : elle tourne avec lui.
+  - *ÉQUIPAGE* : le joueur conduit le char et tient la tourelle (aucune IA). La tourelle suit le char.
   Les capacités (nanites, phase) restent au joueur dans tous les rôles. Le rôle est mémorisé dans le navigateur.
 - **Quatre modes de contrôle** : clavier, manette, souris, tactile (voir ci-dessous).
 - **Cinq caméras** : poursuite, embarquée (dans l’axe du canon), éloignée, plongée (vue du dessus)
