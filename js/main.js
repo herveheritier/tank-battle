@@ -101,6 +101,7 @@ function boot() {
     if (!quiet) clickSound();
   }
   function setMode(m, quiet = false) {
+    if (role === 'operateur') m = 'souris';
     if (!MODE_INFO[m]) return; mode = m; store.set('na-mode', m); input.setMode(m);
     document.querySelectorAll('.mode-btn[data-mode]').forEach(b => { const on = b.dataset.mode === m; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
     hud.setMode(m); updateControlHelp(); updateSettingsSummary(); syncUi(true);
@@ -119,6 +120,7 @@ function boot() {
   function setRole(r, quiet = false) {
     if (!ROLE_INFO[r]) return;
     role = r; store.set('na-role', r);
+    if (r === 'operateur' && mode !== 'souris') setMode('souris', true);
     game.setRole(r); hud.setRole(r); updateRoleUI(); updateControlHelp(); syncUi(true);
     if (!quiet) clickSound();
   }
@@ -195,6 +197,8 @@ function boot() {
   $('role-list').addEventListener('click', (e) => { const b = e.target.closest('.role-opt'); if (b) setRole(b.dataset.role); });
   $('cam-list').addEventListener('click', (e) => { const b = e.target.closest('.cam-opt'); if (b) setCamera(b.dataset.cam); });
   $('btn-cam').addEventListener('click', () => cycleCamera());
+  $('btn-order-move')?.addEventListener('click', () => { clickSound(); game.setCommand('move'); });
+  $('btn-order-target')?.addEventListener('click', () => { clickSound(); game.setCommand('target'); });
   $('btn-deploy').addEventListener('click', () => startSelected(selected));
   $('btn-settings').addEventListener('click', openSettings);
   function closeSettings() { settingsEl.classList.add('hidden'); clickSound(); }

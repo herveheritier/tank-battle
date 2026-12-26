@@ -19,7 +19,8 @@ export class HUD {
       touchRepair: $('touch-repair'), touchRepairSub: $('touch-repair-sub'), touchShield: $('touch-shield'), touchShieldSub: $('touch-shield-sub'),
       end: $('end'), endCard: $('end-card'), endKicker: $('end-kicker'), endTitle: $('end-title'), endReason: $('end-reason'),
       statScore: $('stat-score'), statKills: $('stat-kills'), statTime: $('stat-time'), statDamage: $('stat-damage'), statTaken: $('stat-taken'), statPickups: $('stat-pickups'), btnNext: $('btn-next'),
-      btnMute: $('btn-mute'), role: $('hud-role'), roleSub: $('hud-role-sub')
+      btnMute: $('btn-mute'), role: $('hud-role'), roleSub: $('hud-role-sub'),
+      opMove: $('btn-order-move'), opTarget: $('btn-order-target')
     };
     // Canevas logiciel : évite le bug Chromium 158 de perte du processus GPU
     // lors du dessin de chemins 2D accélérés (Skia/Ganesh).
@@ -114,6 +115,8 @@ export class HUD {
     if (this.el.touchRepair) { this.el.touchRepair.classList.toggle('unavailable', p.repairKits <= 0 && p.repairRemaining <= 0); this.el.touchRepair.classList.toggle('active', p.repairing); }
     if (this.el.touchShield) { this.el.touchShield.classList.toggle('cooldown', p.shieldCooldown > 0 && p.shieldTime <= 0); this.el.touchShield.classList.toggle('active', p.shieldTime > 0); }
     if (this.el.touchShieldSub) this.el.touchShieldSub.textContent = p.shieldTime > 0 ? p.shieldTime.toFixed(1) + ' s' : p.shieldCooldown > 0 ? p.shieldCooldown.toFixed(1) + ' s' : 'PRÊT';
+    if (this.el.opMove) this.el.opMove.classList.toggle('active', game.commandMode === 'move');
+    if (this.el.opTarget) this.el.opTarget.classList.toggle('active', game.commandMode === 'target');
     this._updateTags(game); this._updateReticle(game); this._drawMinimap(game);
   }
 
@@ -136,7 +139,8 @@ export class HUD {
         el = document.createElement('div'); el.innerHTML = '<span class="tag-name"></span><div class="tag-bar"><i></i></div>';
         this.el.worldUi.appendChild(el); this.tags.set(d.key, el); el._name = el.querySelector('.tag-name'); el._fill = el.querySelector('i');
       }
-      seen.add(d.key); const cls = 'tag tone-' + d.tone + (d.locked ? ' locked' : ''); if (el.className !== cls) el.className = cls;
+      seen.add(d.key); const isTgt = !!(p.target && p.target.ref === d.key);
+      const cls = 'tag tone-' + d.tone + (d.locked ? ' locked' : '') + (isTgt ? ' targeted' : ''); if (el.className !== cls) el.className = cls;
       if (el._name.textContent !== d.label) el._name.textContent = d.label;
       const w = clamp(d.hp / d.max * 100, 0, 100) + '%'; if (el._fill.style.width !== w) el._fill.style.width = w;
       const pr = game.project(d.x, d.y, d.z), dist = Math.hypot(d.x - p.x, d.z - p.z), show = pr.visible && dist < 95;
@@ -149,6 +153,7 @@ export class HUD {
     const r = this.el.reticle, p = game.player, input = game.input;
     if (game.state !== 'playing' || game.ending || !p.alive) { r.classList.add('hidden'); return; }
     r.classList.remove('hidden');
+    r.classList.toggle('targeting', game.role === 'operateur' && !!game.commandMode);
     if (input.mode === 'souris') { r.style.left = input.mouse.x.toFixed(1) + 'px'; r.style.top = input.mouse.y.toFixed(1) + 'px'; return; }
     const a = p.yaw + p.turretYaw, pr = game.project(p.x + Math.sin(a) * 23, p.y + 2.1, p.z + Math.cos(a) * 23);
     if (pr.visible) { r.style.left = pr.x.toFixed(1) + 'px'; r.style.top = pr.y.toFixed(1) + 'px'; } else r.style.left = (game.viewW / 2) + 'px';

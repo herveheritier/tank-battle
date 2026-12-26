@@ -35,7 +35,7 @@ function hexRgb(hex) {
 export class Game {
   constructor(renderer, input, audio, hud) {
     this.renderer = renderer; this.input = input; this.audio = audio; this.hud = hud;
-    this.state = 'menu'; this.mission = null; this.missionId = null; this.clock = 0; this.time = 0; this.role = 'pilote';
+    this.state = 'menu'; this.mission = null; this.missionId = null; this.clock = 0; this.time = 0; this.role = 'pilote'; this.commandMode = null;
     this.viewW = innerWidth; this.viewH = innerHeight;
     this.cam = { eye: [0, 4, 14], target: [0, 2, 0] };
     this.camMode = 'poursuite'; this.camOrbit = 0; this.camUp = [0, 1, 0]; this._camFrom = null; this._camBlend = 0;
@@ -87,8 +87,9 @@ export class Game {
       shieldTime: 0, shieldCooldown: 0, shieldDuration: 3.5, shieldMaxCooldown: 14,
       repairKits: mission.repairKits, repairRemaining: 0, repairing: false,
       upgrades: { cannon: 0, armor: 0, motor: 0 }, hitFlash: 0, recoil: 0, alive: true, invuln: 0,
-      aiOrbitDir: Math.random() < 0.5 ? -1 : 1, aiOrbitTimer: 0
+      aiOrbitDir: Math.random() < 0.5 ? -1 : 1, aiOrbitTimer: 0, order: null, target: null
     };
+    this.commandMode = null;
     if (old) {
       this.renderer.deleteMesh(this.meshes.playerHull); this.renderer.deleteMesh(this.meshes.playerTurret);
       this.meshes.playerHull = this.renderer.createMesh(buildPlayerHull(0));
@@ -138,10 +139,16 @@ export class Game {
   }
 
   setRole(role) {
-    if (role === 'pilote' || role === 'canonnier' || role === 'equipage') {
+    if (role === 'pilote' || role === 'canonnier' || role === 'equipage' || role === 'operateur') {
+      if (this.role !== role) this.commandMode = null;
       this.role = role;
     }
     return this.role;
+  }
+  // Rôle OPÉRATEUR : le bouton arme un ordre, le clic suivant sur l'arène le désigne.
+  setCommand(kind) {
+    this.commandMode = this.commandMode === kind ? null : kind;
+    return this.commandMode;
   }
 
   startMission(id) {
@@ -421,6 +428,7 @@ export class Game {
   /* ---------------- Player ---------------- */
   _updatePlayer(dt, ctrl) {
     const p = this.player; if (!p.alive) return;
+    if (this.role !== 'operateur') this.commandMode = null;
     p.fireCooldown = Math.max(0, p.fireCooldown - dt); p.shieldCooldown = Math.max(0, p.shieldCooldown - dt);
     p.invuln = Math.max(0, p.invuln - dt); p.shieldTime = Math.max(0, p.shieldTime - dt);
     p.recoil = damp(p.recoil, 0, 15, dt); p.hitFlash = damp(p.hitFlash, 0, 11, dt);
@@ -441,7 +449,32 @@ export class Game {
       return damp(cur, target, rising ? up : down, dt);
     };
     const aimHit = ctrl.aim ? this.screenToGround(ctrl.aim.x, ctrl.aim.y, p.y) : null;
-    if (isPilot) {
+    if (this.role === 'operateur') {
+      // Souris uniquement : ordre de déplacement, puis cible à tirer.
+      if (ctrl.click && this.commandMode) {
+        const pt = ctrl.aim || { x: this.input ? this.input.mouse.x : this.viewW / 2, y: this.input ? this.input.mouse.y : this.viewH / 2 };
+        if (this.commandMode === 'move') {
+          const hit = this.screenToGround(pt.x, pt.y, p.y), lim = (this.mission ? this.mission.half : 38) - 4;
+          if (hit && Math.abs(hit.x) < lim && Math.abs(hit.z) < lim) {
+            p.order = { x: hit.x, z: hit.z };
+            this.hud.feed('DESTINATION DÉSIGNÉE', 'info'); this.audio.uiClick();
+          }
+        } else {
+          const pick = this._pickTarget(pt.x, pt.y);
+          if (pick) { p.target = pick; this.hud.feed('CIBLE DÉSIGNÉE · ' + pick.label, 'info'); this.audio.uiClick(); }
+          else this.hud.feed('AUCUNE CIBLE SOUS LE CURSEUR', 'info');
+        }
+        this.commandMode = null;
+      }
+      if (p.target && !this._targetAlive(p.target)) p.target = null;
+      if (p.order) {
+        const dx = p.order.x - p.x, dz = p.order.z - p.z;
+        if (Math.hypot(dx, dz) < 2.8) { p.order = null; this.hud.feed('POSITION ATTEINTE', 'info'); }
+        else { const st = this._steerOrder(p, p.order.x, p.order.z); moveInput = st.move; turnInput = st.turn; }
+      }
+      p.aim = ramp(p.aim, 0, 6.0, 6.0);
+      wantFire = this._operatorTurret(dt, p).fire;
+    } else if (isPilot) {
       // Le joueur conduit ; le canonnier IA vise et tire.
       moveInput = ctrl.move; turnInput = ctrl.turn;
       if (aimHit) {
@@ -535,6 +568,69 @@ export class Game {
       if (t >= 0 && t < 0.985) return { fire: false };
     }
     return { fire: true };
+  }
+
+  // Cible désignée à la souris : ennemi, pylône ou cœur de la forteresse.
+  _pickTarget(sx, sy) {
+    let best = null, bestD = 46;
+    const test = (kind, ref, x, y, z, label) => {
+      const pr = this.project(x, y, z); if (!pr.visible) return;
+      const d = Math.hypot(pr.x - sx, pr.y - sy);
+      if (d < bestD) { bestD = d; best = { kind, ref, label }; }
+    };
+    for (const e of this.enemies) if (e.alive) test('enemy', e, e.x, e.isTurret ? e.y + 1.0 : e.y + 1.6 * e.scale, e.z, e.name);
+    if (this.fortress) {
+      for (const py of this.fortress.pylons) if (py.alive) test('pylon', py, py.x, 3.4, py.z, 'PYLÔNE');
+      const c = this.fortress.core;
+      if (c.alive && !this.fortress.pylons.some(py => py.alive)) test('core', c, c.x, c.y, c.z, 'CŒUR');
+    }
+    return best;
+  }
+  _targetAlive(t) {
+    if (t.kind === 'core') return !!(this.fortress && this.fortress.core.alive && this.fortress.core === t.ref && !this.fortress.pylons.some(py => py.alive));
+    return !!(t.ref && t.ref.alive);
+  }
+  // Tourelle de l'opérateur : oriente et tire sur la cible désignée, avec anticipation.
+  _operatorTurret(dt, p) {
+    const t = p.target;
+    if (!t || !this._targetAlive(t)) { p.target = null; p.aim = 0; return { fire: false }; }
+    let tx, ty, tz;
+    if (t.kind === 'enemy') {
+      const e = t.ref, d = Math.hypot(e.x - p.x, e.z - p.z), lt = d / 74 * 0.9;
+      tx = e.x + Math.sin(e.yaw) * (e.moveSpeed || 0) * lt; tz = e.z + Math.cos(e.yaw) * (e.moveSpeed || 0) * lt;
+      ty = e.isTurret ? e.y + 2.2 : e.y + 1.7 * e.scale + 0.3;
+    } else if (t.kind === 'pylon') { tx = t.ref.x; tz = t.ref.z; ty = 3.4; }
+    else { tx = t.ref.x; tz = t.ref.z; ty = t.ref.y !== undefined ? t.ref.y : 3.6; }
+    const worldAim = Math.atan2(tx - p.x, tz - p.z);
+    p.turretYaw = normAngle(turnToward(p.turretYaw, angleDiff(worldAim, p.yaw), p.turretRate * dt));
+    const dist = Math.hypot(tx - p.x, tz - p.z);
+    if (Math.abs(angleDiff(worldAim, p.yaw + p.turretYaw)) >= 0.055 || dist > 78 || dist < 3) return { fire: false };
+    const p0 = [p.x, p.y + 2.13, p.z], p1 = [tx, ty, tz];
+    for (const c of this.frameColliders) {
+      if (pointInAABB(tx, tz, c, 2.2) || pointInAABB(p.x, p.z, c, 2.9)) continue;
+      const hit = segmentAABB(p0, p1, c); if (hit >= 0 && hit < 0.985) return { fire: false };
+    }
+    return { fire: true };
+  }
+  // Pilotage automatique vers un point désigné, avec contournement des obstacles.
+  _steerOrder(p, gx, gz) {
+    const dx = gx - p.x, dz = gz - p.z, dist = Math.hypot(dx, dz) || 0.001, dirX = dx / dist, dirZ = dz / dist;
+    let mx = dirX, mz = dirZ;
+    for (const c of this.frameColliders) {
+      const cx = clamp(p.x, c.x - c.hx, c.x + c.hx), cz = clamp(p.z, c.z - c.hz, c.z + c.hz);
+      let ox = p.x - cx, oz = p.z - cz; const margin = p.radius + 3.6, d = Math.hypot(ox, oz);
+      if (d < margin) {
+        if (d < 1e-3) { ox = -dirZ; oz = dirX; }
+        const w = (margin - Math.max(d, 0.001)) / margin, len = Math.max(d, 0.001);
+        mx += ox / len * w * 2.6; mz += oz / len * w * 2.6;
+      }
+    }
+    const lim = (this.mission ? this.mission.half : 38) - 6;
+    if (Math.abs(p.x) > lim) mx -= Math.sign(p.x) * (Math.abs(p.x) - lim) * 0.4;
+    if (Math.abs(p.z) > lim) mz -= Math.sign(p.z) * (Math.abs(p.z) - lim) * 0.4;
+    const ml = Math.hypot(mx, mz); if (ml < 1e-4) { mx = dirX; mz = dirZ; } else { mx /= ml; mz /= ml; }
+    const err = angleDiff(Math.atan2(mx, mz), p.yaw);
+    return { move: Math.abs(err) < 1.4 ? clamp(Math.cos(err) * 1.15, 0, 1) : 0, turn: clamp(err * 2.4, -1, 1) };
   }
 
   // IA pilote (joueur canonnier) : conduit le char vers l'ennemi ou l'objectif, en évitant les obstacles.
@@ -981,6 +1077,30 @@ export class Game {
       for (let i = 0; i < 10; i++) {
         const a1 = i / 10 * TAU, a2 = (i + 1) / 10 * TAU, rr = 1.65 + 0.12 * Math.sin(pk.age * 2 + i);
         this._addDyn(pk.x + Math.cos(a1) * rr, gy + 0.06, pk.z + Math.sin(a1) * rr, pk.x + Math.cos(a2) * rr, gy + 0.06, pk.z + Math.sin(a2) * rr, dim);
+      }
+    }
+    if (p.alive && this.role === 'operateur') {
+      const ordC = [1.0, 0.78, 0.28], tgC = [1.0, 0.3, 0.55];
+      if (p.order) {
+        const ox = p.order.x, oz = p.order.z, gy = this._groundAt(ox, oz), rr = 1.9 + 0.14 * Math.sin(time * 3.5);
+        for (let i = 0; i < 16; i++) {
+          const a1 = i / 16 * TAU, a2 = (i + 1) / 16 * TAU;
+          this._addDyn(ox + Math.cos(a1) * rr, gy + 0.14, oz + Math.sin(a1) * rr, ox + Math.cos(a2) * rr, gy + 0.14, oz + Math.sin(a2) * rr, ordC);
+        }
+        this._addDyn(ox, gy, oz, ox, gy + 2.6 + 0.2 * Math.sin(time * 4), oz, ordC);
+      }
+      if (p.target && this._targetAlive(p.target)) {
+        const t = p.target;
+        let tx, ty, tz;
+        if (t.kind === 'enemy') { tx = t.ref.x; tz = t.ref.z; ty = (t.ref.y || 0) + 0.18; }
+        else if (t.kind === 'pylon') { tx = t.ref.x; tz = t.ref.z; ty = 0.18; }
+        else { tx = t.ref.x; tz = t.ref.z; ty = (t.ref.y || 0) - 2.2; }
+        const rr = 2.5 + 0.22 * Math.sin(time * 5);
+        for (let i = 0; i < 18; i++) {
+          const a1 = i / 18 * TAU, a2 = (i + 1) / 18 * TAU;
+          this._addDyn(tx + Math.cos(a1) * rr, ty, tz + Math.sin(a1) * rr, tx + Math.cos(a2) * rr, ty, tz + Math.sin(a2) * rr, tgC);
+        }
+        this._addDyn(tx, ty, tz, tx, ty + 2.2, tz, tgC);
       }
     }
     for (const b of this.bullets) {
