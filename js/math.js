@@ -91,6 +91,21 @@ export const Mat4 = {
     out[4] = 0; out[5] = sy; out[6] = 0; out[7] = 0;
     out[8] = s * sz; out[9] = 0; out[10] = c * sz; out[11] = 0;
     out[12] = x; out[13] = y; out[14] = z; out[15] = 1; return out;
+  },
+  // Oriente un modèle sur un plan de pente : l'avant est le cap projeté sur le plan,
+  // le haut suit la normale, la droite complète le repère.
+  orient(out, x, y, z, normal, yaw = 0, sx = 1, sy = sx, sz = sx) {
+    const nx = normal ? normal[0] : 0, ny = normal ? normal[1] : 1, nz = normal ? normal[2] : 0;
+    let fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const d = fx * nx + fz * nz;
+    fx -= nx * d; fz -= nz * d;
+    let fy = -(nx * fx + nz * fz) / (ny || 1);
+    let l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
+    const rx = ny * fz - nz * fy, ry = nz * fx - nx * fz, rz = nx * fy - ny * fx;
+    out[0] = rx * sx; out[1] = ry * sx; out[2] = rz * sx; out[3] = 0;
+    out[4] = nx * sy; out[5] = ny * sy; out[6] = nz * sy; out[7] = 0;
+    out[8] = fx * sz; out[9] = fy * sz; out[10] = fz * sz; out[11] = 0;
+    out[12] = x; out[13] = y; out[14] = z; out[15] = 1; return out;
   }
 };
 
@@ -107,7 +122,7 @@ export function segmentAABB(p0, p1, c) {
   let tmin = 0, tmax = 1;
   const axes = [
     [p0[0], p1[0], c.x - c.hx - 0.15, c.x + c.hx + 0.15],
-    [p0[1], p1[1], 0, c.h],
+    [p0[1], p1[1], c.y0 || 0, (c.y0 || 0) + c.h],
     [p0[2], p1[2], c.z - c.hz - 0.15, c.z + c.hz + 0.15]
   ];
   for (const [a, b, lo, hi] of axes) {

@@ -5,9 +5,10 @@ import {
 import {
   COL, PICKUP_COLORS, buildPlayerHull, buildPlayerTurret, buildEnemyHull, buildEnemyTurret,
   buildPickupMesh, buildPylonMesh, buildCoreMesh, buildCoreRingsMesh, buildShieldMesh, buildCoreShieldMesh,
-  buildRelayMesh, buildObstacleField, buildFortressMesh, buildStarData, buildGridData
+  buildRelayMesh, buildObstacleField, buildFortressMesh, buildTerrainMesh, buildStarData, buildGridData
 } from './mesh.js';
 import { MISSIONS, MISSION_BY_ID } from './missions.js';
+import { terrainHeight, terrainPose } from './terrain.js';
 
 const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const ENEMY_DEFS = {
@@ -46,6 +47,7 @@ export class Game {
     this.ms = {}; this.relay = null; this.fortress = null; this.staticMeshes = []; this.baseColliders = []; this.frameColliders = [];
     this._collidersDirty = true; this.dynPos = new Float32Array(6000 * 3); this.dynCol = new Float32Array(6000 * 3); this.partData = new Float32Array(800 * 8);
     this._tmpA = [0, 0, 0, 0]; this._tmpB = [0, 0, 0, 0];
+    this._matA = new Float32Array(16); this._matB = new Float32Array(16); this._up = [0, 1, 0];
     this._buildTemplates();
     this._resetPlayer(MISSIONS[0], true);
     this.resetPreview();
@@ -59,7 +61,7 @@ export class Game {
     m.pickups = {}; for (const t of Object.keys(PICKUP_COLORS)) m.pickups[t] = r.createMesh(buildPickupMesh(t));
     m.pylon = r.createMesh(buildPylonMesh()); m.core = r.createMesh(buildCoreMesh()); m.coreRings = r.createMesh(buildCoreRingsMesh());
     m.coreShield = r.createMesh(buildCoreShieldMesh()); m.shield = r.createMesh(buildShieldMesh()); m.relay = r.createMesh(buildRelayMesh());
-    m.stars = r.createPoints(buildStarData(380)); m.grid = r.createGrid(buildGridData(120, 4));
+    m.stars = r.createPoints(buildStarData(380)); m.grid = r.createGrid(buildGridData(224, 4));
   }
   rebuildGraphics() {
     this._buildTemplates();
@@ -70,6 +72,7 @@ export class Game {
     }
     this.staticMeshes = [];
     if (this.mission) {
+      if (this.mission.terrain) this.staticMeshes.push(this.renderer.createMesh(buildTerrainMesh(this.mission.terrain)));
       this.staticMeshes.push(this.renderer.createMesh(buildObstacleField(this.mission.obstacles)));
       if (this.mission.type === 'assault') this.staticMeshes.push(this.renderer.createMesh(buildFortressMesh(this.mission.turrets)));
     }
@@ -77,7 +80,8 @@ export class Game {
   _resetPlayer(mission, preview = false) {
     const s = mission.playerStart, old = this.player;
     this.player = {
-      x: preview ? 0 : s.x, z: preview ? 0 : s.z, yaw: preview ? 0.55 : s.yaw, turretYaw: preview ? 0.2 : 0, speed: 0, throttle: 0, steer: 0, aim: 0,
+      x: preview ? 0 : s.x, z: preview ? 0 : s.z, y: 0, normal: this._up,
+      yaw: preview ? 0.55 : s.yaw, turretYaw: preview ? 0.2 : 0, speed: 0, throttle: 0, steer: 0, aim: 0,
       hp: 100, maxHp: 100, baseMaxHp: 100, radius: 1.45, baseDamage: 34, damage: 34, speedBase: 11.5, speedMax: 11.5,
       turnRate: 2.15, turretRate: 3.15, fireCooldown: 0, fireInterval: 0.68, baseInterval: 0.68,
       shieldTime: 0, shieldCooldown: 0, shieldDuration: 3.5, shieldMaxCooldown: 14,
@@ -89,6 +93,10 @@ export class Game {
       this.renderer.deleteMesh(this.meshes.playerHull); this.renderer.deleteMesh(this.meshes.playerTurret);
       this.meshes.playerHull = this.renderer.createMesh(buildPlayerHull(0));
       this.meshes.playerTurret = this.renderer.createMesh(buildPlayerTurret(0));
+    }
+    if (mission.terrain && !preview) {
+      const pose = terrainPose(mission.terrain, this.player.x, this.player.z, this.player.yaw, 1.9, 1.55);
+      this.player.y = pose.y; this.player.normal = pose.normal;
     }
     this._recalcPlayer();
   }
@@ -113,6 +121,11 @@ export class Game {
     this.updateCamera(0, true); this.audio.setIdle(false);
   }
   _clearStatic() { for (const m of this.staticMeshes) this.renderer.deleteMesh(m); this.staticMeshes = []; }
+  _groundAt(x, z) { return this.mission && this.mission.terrain ? terrainHeight(this.mission.terrain, x, z) : 0; }
+  _tankPose(x, z, yaw, halfL, halfW) {
+    if (this.mission && this.mission.terrain) return terrainPose(this.mission.terrain, x, z, yaw, halfL, halfW);
+    return { y: 0, normal: this._up };
+  }
   setCamera(mode) {
     if (!CAMERA_INFO[mode]) return false;
     if (mode === this.camMode) return true;
@@ -138,10 +151,11 @@ export class Game {
     this.trauma = 0; this.post.hurt = 0; this.post.shield = 0; this.post.flash = 0; this.stats = this._blankStats();
     this.relay = null; this.fortress = null; this.ms = { spawned: 0, spawnTimer: 0, elapsed: 0, timeLeft: 0, wave: 1, pylonsAlive: 0 };
     this._clearStatic(); this.baseColliders = [];
-    for (const o of mission.obstacles) this.baseColliders.push({ ...o, kind: 'cover' });
+    for (const o of mission.obstacles) this.baseColliders.push({ ...o, y0: o.y || 0, kind: 'cover' });
     if (mission.type === 'assault') this._addFortressColliders(mission);
     this._collidersDirty = true;
     // Static geometry
+    if (mission.terrain) this.staticMeshes.push(this.renderer.createMesh(buildTerrainMesh(mission.terrain)));
     const b = buildObstacleField(mission.obstacles); this.staticMeshes.push(this.renderer.createMesh(b));
     if (mission.type === 'assault') this.staticMeshes.push(this.renderer.createMesh(buildFortressMesh(mission.turrets)));
     this._resetPlayer(mission); this.camYaw = this.player.yaw; this.camFocus = { x: this.player.x, z: this.player.z };
@@ -195,7 +209,7 @@ export class Game {
 
   /* ---------------- Pickups ---------------- */
   _makePickup(x, z, type) {
-    this.pickups.push({ x, z, type, age: rand(0, 3), phase: rand(0, TAU), r: 1.9 });
+    this.pickups.push({ x, y: this._groundAt(x, z), z, type, age: rand(0, 3), phase: rand(0, TAU), r: 1.9 });
     this._ringBurst(x, z, PICKUP_COLORS[type], 10, 2.5, 0.5);
   }
   _randomPickupType() { const r = Math.random(); return r < 0.30 ? 'repair' : r < 0.56 ? 'cannon' : r < 0.78 ? 'armor' : 'motor'; }
@@ -231,7 +245,7 @@ export class Game {
       else { this.stats.score += 100; msg = 'BLINDAGE INTACT · +100'; }
     }
     this._recalcPlayer(); this.stats.pickups++; this.stats.score += 25;
-    this.audio.pickup(); this.hud.feed(msg, 'bonus'); this.hud.addFloat(p.x, 3.6, p.z, 'BONUS ' + PICKUP_LABEL[type], 'pickup');
+    this.audio.pickup(); this.hud.feed(msg, 'bonus'); this.hud.addFloat(p.x, p.y + 3.6, p.z, 'BONUS ' + PICKUP_LABEL[type], 'pickup');
     this._ringBurst(p.x, p.z, C, 20, 4.5, 0.5); this._burst(p.x, 1.6, p.z, C, 16, 5, 0.28, 0.5, 1);
     this.input?.rumble(0.2, 0.05, 45);
   }
@@ -242,12 +256,16 @@ export class Game {
     const d = ENEMY_DEFS[kind], target = this.relay && this.mission.type === 'defend' ? this.relay : this.player;
     const yaw = Math.atan2(target.x - x, target.z - z);
     const e = {
-      kind, name: d.name, x, z, y: isTurret ? 1.36 : 0, yaw, turretWorld: yaw, hp: d.hp, maxHp: d.hp, alive: true, isTurret,
+      kind, name: d.name, x, z, y: isTurret ? 1.36 : this._groundAt(x, z), yaw, turretWorld: yaw, hp: d.hp, maxHp: d.hp, alive: true, isTurret,
       scale: d.scale, radius: d.radius, pivot: d.pivot, barrelY: d.barrelY, speed: d.speed, turnSpeed: d.turn, turretSpeed: d.turretSpeed,
       damage: d.damage, fireCooldown: d.fireCooldown, fireTimer: rand(0.9, 2.2), range: d.range, shellSpeed: d.shellSpeed,
       score: d.score, color: d.color, spread: d.spread, lead: d.lead, explode: d.explode,
-      hitFlash: 0, aggro: 0, orbitDir: Math.random() < 0.5 ? -1 : 1, orbitTimer: rand(3, 6), moveSpeed: 0, stuck: 0, moveAngle: yaw
+      hitFlash: 0, aggro: 0, orbitDir: Math.random() < 0.5 ? -1 : 1, orbitTimer: rand(3, 6), moveSpeed: 0, stuck: 0, moveAngle: yaw, normal: this._up
     };
+    if (!isTurret) {
+      const pose = this._tankPose(x, z, yaw, 2.0 * d.scale, 1.5 * d.scale);
+      e.y = pose.y; e.normal = pose.normal;
+    }
     this.enemies.push(e);
     this._ringBurst(x, z, d.color, 14, 3.2, 0.4); this.audio.spawn();
     return e;
@@ -296,7 +314,7 @@ export class Game {
     }
     const target = targetPlayer ? p : this.relay;
     if (!target) return;
-    const tx = target.x, tz = target.z, ty = targetPlayer ? 1.8 : 2.0;
+    const tx = target.x, tz = target.z, ty = targetPlayer ? p.y + 1.8 : 2.0;
     const dx = tx - e.x, dz = tz - e.z, dist = Math.hypot(dx, dz) || 0.001;
     const leadT = (dist / e.shellSpeed) * e.lead;
     const aimX = tx + (targetPlayer ? Math.sin(p.yaw) * p.speed * leadT : 0);
@@ -330,6 +348,8 @@ export class Game {
       e.x += Math.sin(e.yaw) * e.moveSpeed * dt; e.z += Math.cos(e.yaw) * e.moveSpeed * dt;
       if (this._resolveTank(e, e.radius)) { e.moveSpeed *= 0.55; e.stuck += dt; if (e.stuck > 2.0) { e.orbitDir *= -1; e.stuck = 0; } }
       else e.stuck = Math.max(0, e.stuck - dt);
+      const pose = this._tankPose(e.x, e.z, e.yaw, 2.0 * e.scale, 1.5 * e.scale);
+      e.y = pose.y; e.normal = pose.normal;
     }
     e.fireTimer -= dt;
     if (this.ending || !p.alive) return;
@@ -348,7 +368,7 @@ export class Game {
     return true;
   }
   _enemyFire(e, target, aimX, aimZ, muzzleY) {
-    const ty = target === this.player ? 1.8 : 2.0, tx = aimX, tz = aimZ;
+    const ty = target === this.player ? target.y + 1.8 : 2.0, tx = aimX, tz = aimZ;
     let dx = tx - e.x, dy = ty - muzzleY, dz = tz - e.z; const len = Math.hypot(dx, dy, dz) || 1; dx /= len; dy /= len; dz /= len;
     const err = (Math.random() - 0.5) * e.spread * (1 + len / 60);
     const cs = Math.cos(err), sn = Math.sin(err), nx = dx * cs + dz * sn, nz = dz * cs - dx * sn;
@@ -420,7 +440,7 @@ export class Game {
       const rising = target !== 0 && (cur === 0 || Math.sign(target) !== Math.sign(cur) || Math.abs(target) > Math.abs(cur));
       return damp(cur, target, rising ? up : down, dt);
     };
-    const aimHit = ctrl.aim ? this.screenToGround(ctrl.aim.x, ctrl.aim.y, 0) : null;
+    const aimHit = ctrl.aim ? this.screenToGround(ctrl.aim.x, ctrl.aim.y, p.y) : null;
     if (isPilot) {
       // Le joueur conduit ; le canonnier IA vise et tire.
       moveInput = ctrl.move; turnInput = ctrl.turn;
@@ -467,7 +487,7 @@ export class Game {
       p.hp = Math.min(p.maxHp, p.hp + heal); p.repairRemaining -= heal; this.stats.healed += heal;
       if (p.hp >= p.maxHp - 0.02) { p.hp = p.maxHp; p.repairRemaining = 0; p.repairing = false; this.hud.feed('BLINDAGE AU MAXIMUM', 'heal'); }
       else if (p.repairRemaining <= 0.02) { p.repairRemaining = 0; p.repairing = false; }
-      if (Math.random() < dt * 26) this._addParticle(p.x + rand(-1.4, 1.4), rand(0.3, 2.3), p.z + rand(-1.4, 1.4), rand(-0.3, 0.3), rand(1.6, 3.2), rand(-0.3, 0.3), 0.55, 0.26, COL.pickupRepair, 0, 1);
+      if (Math.random() < dt * 26) this._addParticle(p.x + rand(-1.4, 1.4), p.y + rand(0.3, 2.3), p.z + rand(-1.4, 1.4), rand(-0.3, 0.3), rand(1.6, 3.2), rand(-0.3, 0.3), 0.55, 0.26, COL.pickupRepair, 0, 1);
     } else p.repairing = false;
     const slow = p.repairing ? 0.4 : 1;
     const throttle = p.throttle;
@@ -477,8 +497,10 @@ export class Game {
     p.lastMoveInput = throttle;
     p.x += Math.sin(p.yaw) * p.speed * dt; p.z += Math.cos(p.yaw) * p.speed * dt;
     if (this._resolveTank(p, p.radius)) p.speed *= 0.7;
+    const pose = this._tankPose(p.x, p.z, p.yaw, 1.9, 1.55);
+    p.y = pose.y; p.normal = pose.normal;
     if (Math.abs(p.speed) > 3 && Math.random() < dt * 24) {
-      this._addParticle(p.x - Math.sin(p.yaw) * 1.9 + rand(-1.2, 1.2), 0.16, p.z - Math.cos(p.yaw) * 1.9 + rand(-1.0, 1.0), rand(-0.5, 0.5), rand(0.5, 1.4), rand(-0.5, 0.5) - Math.cos(p.yaw), 0.55, 0.18, [0.1, 0.45, 0.85], 0, 1.4);
+      this._addParticle(p.x - Math.sin(p.yaw) * 1.9 + rand(-1.2, 1.2), p.y + 0.16, p.z - Math.cos(p.yaw) * 1.9 + rand(-1.0, 1.0), rand(-0.5, 0.5), rand(0.5, 1.4), rand(-0.5, 0.5) - Math.cos(p.yaw), 0.55, 0.18, [0.1, 0.45, 0.85], 0, 1.4);
     }
   }
   // IA canonnier (joueur pilote) : choisit une cible, oriente la tourelle et tire.
@@ -493,7 +515,7 @@ export class Game {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       const d = Math.hypot(e.x - p.x, e.z - p.z), lt = d / 74 * 0.9;
-      pick(e.x + Math.sin(e.yaw) * e.moveSpeed * lt, e.z + Math.cos(e.yaw) * e.moveSpeed * lt, e.isTurret ? e.y + 2.2 : 1.7 * e.scale + 0.3, 0.85);
+      pick(e.x + Math.sin(e.yaw) * e.moveSpeed * lt, e.z + Math.cos(e.yaw) * e.moveSpeed * lt, e.isTurret ? e.y + 2.2 : e.y + 1.7 * e.scale + 0.3, 0.85);
     }
     if (this.fortress) {
       const f = this.fortress;
@@ -506,7 +528,7 @@ export class Game {
     const dist = Math.hypot(tx - p.x, tz - p.z);
     const aligned = Math.abs(angleDiff(worldAim, p.yaw + p.turretYaw)) < 0.055;
     if (!aligned || dist > 52 || dist < 3) return { fire: false };
-    const p0 = [p.x, 2.13, p.z], p1 = [tx, ty, tz];
+    const p0 = [p.x, p.y + 2.13, p.z], p1 = [tx, ty, tz];
     for (const c of this.frameColliders) {
       if (pointInAABB(tx, tz, c, 2.2) || pointInAABB(p.x, p.z, c, 2.9)) continue;
       const t = segmentAABB(p0, p1, c);
@@ -561,7 +583,7 @@ export class Game {
 
   _firePlayerShell() {
     const p = this.player, tw = p.yaw + p.turretYaw, dx = Math.sin(tw), dz = Math.cos(tw);
-    const tip = 3.42 + 0.35 * p.upgrades.cannon, ox = p.x + dx * tip, oy = 2.13, oz = p.z + dz * tip, sp = 74;
+    const tip = 3.42 + 0.35 * p.upgrades.cannon, ox = p.x + dx * tip, oy = p.y + 2.13, oz = p.z + dz * tip, sp = 74;
     this.bullets.push({ fromPlayer: true, owner: p, x: ox, y: oy, z: oz, px: ox, py: oy, pz: oz, vx: dx * sp, vy: 0, vz: dz * sp, life: 1.42, damage: p.damage, color: [0.35, 0.95, 1.0], dead: false, trail: 1.9 });
     p.fireCooldown = p.fireInterval; p.recoil = 0.28; this.stats.shots++;
     this._burst(ox, oy, oz, [0.6, 0.95, 1.0], 10, 8, 0.28, 0.18, 0);
@@ -572,14 +594,14 @@ export class Game {
     const p = this.player;
     if (p.shieldTime > 0) {
       this.post.shield = Math.min(1, this.post.shield + 0.4); this._burst(p.x, 1.8, p.z, COL.shield, 10, 6, 0.3, 0.32, 0);
-      this.audio.shieldBlock(); this.hud.addFloat(p.x, 3.3, p.z, 'BLOQUÉ', 'shield'); this.trauma = Math.min(1, this.trauma + 0.07); return;
+      this.audio.shieldBlock();     this.hud.addFloat(p.x, p.y + 3.3, p.z, 'BLOQUÉ', 'shield'); this.trauma = Math.min(1, this.trauma + 0.07); return;
     }
     if (p.invuln > 0) return;
     const dmg = raw * (1 - 0.10 * p.upgrades.armor);
     p.hp = Math.max(0, p.hp - dmg); p.invuln = 0.07; this.stats.damageTaken += dmg; p.hitFlash = 1;
     this.post.hurt = Math.min(1, this.post.hurt + 0.65); this.trauma = Math.min(1, this.trauma + 0.38);
     this.audio.playerHit(); this.input?.rumble(0.85, 0.7, 170);
-    this.hud.addFloat(p.x, 3.3, p.z, '-' + Math.round(dmg), 'hurt');
+    this.hud.addFloat(p.x, p.y + 3.3, p.z, '-' + Math.round(dmg), 'hurt');
     this._burst(p.x, 1.8, p.z, [1, 0.3, 0.35], 9, 6, 0.26, 0.3, 4);
     if (p.hp <= 0) { p.alive = false; this._explode(p.x, 1.4, p.z, COL.player, true); this._explode(p.x, 1.0, p.z, [1, 0.55, 0.25], false); this.audio.explosion(true, 1); this.triggerEnd('defeat', 'Tank détruit'); }
   }
@@ -588,7 +610,7 @@ export class Game {
   damageEnemy(e, raw, hx, hy, hz) {
     if (!e.alive) return;
     e.hp = Math.max(0, e.hp - raw); e.hitFlash = 1; e.aggro = 9; this.stats.damageDealt += raw;
-    this.hud.addFloat(e.x, (e.isTurret ? e.y + 3.3 : 3.5 * e.scale + 0.4), e.z, String(Math.round(raw)), 'hit');
+    this.hud.addFloat(e.x, (e.isTurret ? e.y + 3.3 : e.y + 3.5 * e.scale + 0.4), e.z, String(Math.round(raw)), 'hit');
     this._burst(hx, hy, hz, [1, 0.86, 0.42], 8, 9, 0.25, 0.24, 5);
     this.audio.hitEnemy(clamp(1 - Math.hypot(e.x - this.player.x, e.z - this.player.z) / 55, 0.2, 1));
     if (e.hp <= 0) this._killEnemy(e);
@@ -666,7 +688,13 @@ export class Game {
       b.life -= dt; if (b.life <= 0) { b.dead = true; continue; }
       b.px = b.x; b.py = b.y; b.pz = b.z;
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-      if (Math.abs(b.x) > half + 10 || Math.abs(b.z) > half + 10 || b.y < 0.05 || b.y > 30) { b.dead = true; continue; }
+      if (Math.abs(b.x) > half + 10 || Math.abs(b.z) > half + 10 || b.y > 30) { b.dead = true; continue; }
+      const ground = this._groundAt(b.x, b.z);
+      if (b.y < ground + 0.05) {
+        b.dead = true;
+        this._burst(b.x, ground + 0.12, b.z, b.fromPlayer ? [0.6, 0.75, 1.0] : [0.85, 0.5, 1.0], 5, 5, 0.2, 0.2, 5);
+        continue;
+      }
       const p0 = [b.px, b.py, b.pz], p1 = [b.x, b.y, b.z];
       let bestT = 2, best = null;
       if (b.fromPlayer) {
@@ -674,12 +702,12 @@ export class Game {
           if (!e.alive) continue;
           const t = segmentCircle(p0, p1, e.x, e.z, e.radius);
           if (t < 0 || t >= bestT) continue;
-          const y = p0[1] + (p1[1] - p0[1]) * t, hi = e.isTurret ? 5.4 : 3.9 * e.scale + e.y;
-          if (y >= 0 && y <= hi) { bestT = t; best = { type: 'enemy', e }; }
+          const y = p0[1] + (p1[1] - p0[1]) * t, hi = e.isTurret ? 5.4 : 3.9 * e.scale;
+          if (y >= e.y && y <= e.y + hi) { bestT = t; best = { type: 'enemy', e }; }
         }
       } else if (this.player.alive) {
         const t = segmentCircle(p0, p1, this.player.x, this.player.z, this.player.radius);
-        if (t >= 0) { const y = p0[1] + (p1[1] - p0[1]) * t; if (y >= 0 && y <= 4.2) { bestT = t; best = { type: 'player' }; } }
+        if (t >= 0) { const y = p0[1] + (p1[1] - p0[1]) * t; if (y >= this.player.y && y <= this.player.y + 4.2) { bestT = t; best = { type: 'player' }; } }
       }
       if (this.fortress && this.fortress.core.alive) {
         const c = this.fortress.core, t = segmentCircle(p0, p1, c.x, c.z, 2.25);
@@ -743,7 +771,7 @@ export class Game {
     this.emberTimer -= dt; if (this.emberTimer > 0) return; this.emberTimer = 0.055;
     const a = Math.random() * TAU, rr = 3 + Math.random() * 27, p = this.player;
     const c = Math.random() < 0.55 ? [0.1, 0.55, 0.95] : Math.random() < 0.6 ? [0.6, 0.2, 0.9] : [0.9, 0.35, 0.75];
-    this._addParticle(p.x + Math.cos(a) * rr, rand(0.1, 0.5), p.z + Math.sin(a) * rr, rand(-0.25, 0.25) + 0.18, rand(0.45, 1.15), rand(-0.25, 0.25), rand(1.6, 3.2), rand(0.08, 0.17), c, 0, 0.6);
+    this._addParticle(p.x + Math.cos(a) * rr, p.y + rand(0.1, 0.5), p.z + Math.sin(a) * rr, rand(-0.25, 0.25) + 0.18, rand(0.45, 1.15), rand(-0.25, 0.25), rand(1.6, 3.2), rand(0.08, 0.17), c, 0, 0.6);
   }
 
   /* ---------------- Pickups / mission ---------------- */
@@ -848,6 +876,8 @@ export class Game {
         target = [cx + fx * (portrait ? 3.4 : 5.0), 1.7, cz + fz * (portrait ? 3.4 : 5.0)];
         eye = [cx - fx * dist, hgt, cz - fz * dist];
       }
+      // Le relief soulève la caméra avec le char.
+      const gy = p.y || 0; eye[1] += gy; target[1] += gy;
       // Transition douce entre deux caméras.
       if (!snap && this.camReady && this._camBlend > 0 && this._camFrom) {
         this._camBlend = Math.max(0, this._camBlend - dt * 2.8);
@@ -924,31 +954,33 @@ export class Game {
       }
     }
     for (const pk of this.pickups) {
-      const C = PICKUP_COLORS[pk.type], y = 1.45 + Math.sin(pk.age * 2.2 + pk.phase) * 0.28;
+      const C = PICKUP_COLORS[pk.type], y = (pk.y || 0) + 1.45 + Math.sin(pk.age * 2.2 + pk.phase) * 0.28;
       r.drawMesh(m.pickups[pk.type], Mat4.compose(pk.x, y, pk.z, pk.age * 1.6 + pk.phase, 1), { pulse: 1 });
     }
     for (const e of this.enemies) {
-      if (!e.alive) continue; const meshes = m.enemy[e.kind];
-      if (meshes.hull) r.drawMesh(meshes.hull, Mat4.compose(e.x, e.y, e.z, e.yaw, e.scale, e.scale, e.scale), { flash: e.hitFlash });
-      r.drawMesh(meshes.turret, Mat4.compose(e.x, e.y + e.pivot * e.scale, e.z, e.turretWorld, e.scale), { flash: e.hitFlash });
+      if (!e.alive) continue; const meshes = m.enemy[e.kind], n = e.normal || this._up;
+      const py = e.y + n[1] * e.pivot * e.scale;
+      if (meshes.hull) r.drawMesh(meshes.hull, Mat4.orient(this._matA, e.x, e.y, e.z, n, e.yaw, e.scale, e.scale, e.scale), { flash: e.hitFlash });
+      r.drawMesh(meshes.turret, Mat4.orient(this._matB, e.x + n[0] * e.pivot * e.scale, py, e.z + n[2] * e.pivot * e.scale, n, e.turretWorld, e.scale), { flash: e.hitFlash });
     }
     if (p.alive) {
-      r.drawMesh(m.playerHull, Mat4.compose(p.x, 0, p.z, p.yaw, 1), { flash: p.hitFlash });
+      const n = p.normal || this._up;
+      r.drawMesh(m.playerHull, Mat4.orient(this._matA, p.x, p.y, p.z, n, p.yaw, 1), { flash: p.hitFlash });
       const tw = p.yaw + p.turretYaw, rec = p.recoil * 0.38;
-      r.drawMesh(m.playerTurret, Mat4.compose(p.x - Math.sin(tw) * rec, 1.85, p.z - Math.cos(tw) * rec, tw, 1), { flash: p.hitFlash * 0.75 });
+      r.drawMesh(m.playerTurret, Mat4.orient(this._matB, p.x + n[0] * 1.85 - Math.sin(tw) * rec, p.y + n[1] * 1.85, p.z + n[2] * 1.85 - Math.cos(tw) * rec, n, tw, 1), { flash: p.hitFlash * 0.75 });
       if (p.shieldTime > 0) {
         const op = 0.29 + 0.22 * clamp(p.shieldTime / 0.6, 0, 1) + 0.06 * Math.sin(time * 9);
-        r.drawEnergy(m.shield, Mat4.compose(p.x, 1.65, p.z, time * 0.25, 3.05, 2.3, 3.05), { opacity: op, flash: p.hitFlash * 0.35, pulse: 0.35 });
+        r.drawEnergy(m.shield, Mat4.orient(this._matA, p.x + n[0] * 1.65, p.y + n[1] * 1.65, p.z + n[2] * 1.65, n, p.yaw, 3.05, 2.3, 3.05), { opacity: op, flash: p.hitFlash * 0.35, pulse: 0.35 });
       }
     }
     // Dynamic neon lines: pickup beacons and projectiles
     this.dynN = 0;
     for (const pk of this.pickups) {
-      const C = PICKUP_COLORS[pk.type], dim = [C[0] * 0.45, C[1] * 0.45, C[2] * 0.45];
-      this._addDyn(pk.x, 0.12, pk.z, pk.x, 1.15 + Math.sin(pk.age * 2.2 + pk.phase) * 0.15, pk.z, dim);
+      const C = PICKUP_COLORS[pk.type], dim = [C[0] * 0.45, C[1] * 0.45, C[2] * 0.45], gy = pk.y || 0;
+      this._addDyn(pk.x, gy + 0.12, pk.z, pk.x, gy + 1.15 + Math.sin(pk.age * 2.2 + pk.phase) * 0.15, pk.z, dim);
       for (let i = 0; i < 10; i++) {
         const a1 = i / 10 * TAU, a2 = (i + 1) / 10 * TAU, rr = 1.65 + 0.12 * Math.sin(pk.age * 2 + i);
-        this._addDyn(pk.x + Math.cos(a1) * rr, 0.06, pk.z + Math.sin(a1) * rr, pk.x + Math.cos(a2) * rr, 0.06, pk.z + Math.sin(a2) * rr, dim);
+        this._addDyn(pk.x + Math.cos(a1) * rr, gy + 0.06, pk.z + Math.sin(a1) * rr, pk.x + Math.cos(a2) * rr, gy + 0.06, pk.z + Math.sin(a2) * rr, dim);
       }
     }
     for (const b of this.bullets) {

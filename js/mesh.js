@@ -324,14 +324,36 @@ export function buildObstacleField(obstacles) {
   const cols = [COL.coverA, COL.coverB, COL.coverC];
   const acc = [COL.coverAccent, COL.coverAccent2, COL.coverAccent];
   obstacles.forEach((o, i) => {
-    const c = cols[i % cols.length], a = acc[i % acc.length];
-    b.addBox(o.x, o.h / 2, o.z, o.hx * 2, o.h, o.hz * 2, c);
-    b.addBox(o.x, o.h + 0.12, o.z, Math.max(0.8, o.hx * 2 - 1.0), 0.22, Math.max(0.8, o.hz * 2 - 1.0), a);
+    const c = cols[i % cols.length], a = acc[i % acc.length], base = (o.y || 0) - 0.35;
+    b.addBox(o.x, base + o.h / 2, o.z, o.hx * 2, o.h, o.hz * 2, c);
+    b.addBox(o.x, base + o.h + 0.12, o.z, Math.max(0.8, o.hx * 2 - 1.0), 0.22, Math.max(0.8, o.hz * 2 - 1.0), a);
     if (o.h >= 2.8) {
-      b.addBox(o.x - o.hx + 0.3, o.h * 0.55, o.z + o.hz + 0.03, 0.28, o.h * 0.7, 0.12, a, { fill: false });
-      b.addBox(o.x + o.hx - 0.3, o.h * 0.55, o.z + o.hz + 0.03, 0.28, o.h * 0.7, 0.12, a, { fill: false });
+      b.addBox(o.x - o.hx + 0.3, base + o.h * 0.55, o.z + o.hz + 0.03, 0.28, o.h * 0.7, 0.12, a, { fill: false });
+      b.addBox(o.x + o.hx - 0.3, base + o.h * 0.55, o.z + o.hz + 0.03, 0.28, o.h * 0.7, 0.12, a, { fill: false });
     }
   });
+  return b;
+}
+
+// Relief généré : maillage de la grille d'élévation, arêtes plus vives en altitude.
+export function buildTerrainMesh(t) {
+  const b = new MeshBuilder();
+  const n = t.n, H = t.heights, half = t.half, cell = t.cell;
+  const P = (i, j) => [-half + i * cell, H[j * n + i], -half + j * cell];
+  const low = [0.07, 0.12, 0.36], high = [0.36, 0.68, 1.0];
+  const colAt = (h) => {
+    const k = t.maxH > 0.05 ? Math.max(0, Math.min(1, h / t.maxH)) : 0;
+    return [low[0] + (high[0] - low[0]) * k, low[1] + (high[1] - low[1]) * k, low[2] + (high[2] - low[2]) * k];
+  };
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    b.addQuad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1));
+  }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n - 1; i++) {
+    b.addEdge(P(i, j), P(i + 1, j), colAt((H[j * n + i] + H[j * n + i + 1]) * 0.5));
+  }
+  for (let i = 0; i < n; i++) for (let j = 0; j < n - 1; j++) {
+    b.addEdge(P(i, j), P(i, j + 1), colAt((H[j * n + i] + H[(j + 1) * n + i]) * 0.5));
+  }
   return b;
 }
 

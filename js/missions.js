@@ -1,3 +1,7 @@
+import { generateTerrain } from './terrain.js';
+
+const generated = generateTerrain({ half: 130, cell: 3, bumps: 24, obstacles: 34, spawnCount: 12, pickups: 7 });
+
 export const MISSIONS = [
   {
     id: 'escarmouche', order: '01', name: 'Escarmouche néon', kind: 'ÉLIMINATION', type: 'eliminate',
@@ -51,6 +55,17 @@ export const MISSIONS = [
     core: { x: 0, z: 36.5, y: 3.6, hp: 520 },
     turrets: [{ x: -12, z: 24.6 }, { x: 12, z: 24.6 }],
     spawnInterval: 12, dropChance: 0.45, repairDropFallback: 0.3
+  },
+  {
+    id: 'terrain', order: '04', name: 'Terrain généré', kind: 'ÉLIMINATION', type: 'eliminate',
+    accent: '#ffb52d', difficulty: 2, half: generated.terrain.half, target: 8, activeMax: 3,
+    description: 'Un relief généré à chaque partie : collines, obstacles et points d’apparition changent. Éliminez la meute sur ce terrain accidenté.',
+    objective: 'Détruire les 8 tanks ennemis sur le terrain généré.',
+    playerStart: generated.playerStart, repairKits: 2,
+    pool: ['drone', 'hunter', 'drone', 'hunter', 'heavy', 'hunter', 'drone', 'hunter'],
+    spawnPoints: generated.spawnPoints, obstacles: generated.obstacles, pickups: generated.pickups,
+    terrain: generated.terrain,
+    spawnInterval: 1.2, dropChance: 0.5, repairDropFallback: 0.3
   }
 ];
 export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map(m => [m.id, m]));

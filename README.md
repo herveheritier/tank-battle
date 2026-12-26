@@ -33,11 +33,13 @@ Aucune installation, aucun `npm install`, aucune connexion réseau n'est nécess
   Les faces sont dessinées en premier comme occultants sombres, puis seules les arêtes visibles
   sont tracées par-dessus : les faces cachées et les arêtes masquées ne sont donc pas visibles.
   Un bloom, un léger balayage et une vignette sont appliqués par post-traitement WebGL.
-- **Trois missions** :
+- **Quatre missions** :
   1. *Escarmouche néon* — éliminer 6 tanks ennemis (drone, chasseur, titan).
   2. *Défense du réacteur* — protéger le réacteur central pendant 80 secondes, en 3 vagues.
   3. *Assaut de la forteresse* — détruire les 3 pylônes pour dissiper le bouclier du cœur,
      neutraliser les deux tourelles sentinelles, puis détruire le cœur.
+  4. *Terrain généré* — éliminer 8 tanks sur un terrain fabriqué à chaque chargement :
+     relief (collines), obstacles et points d'apparition sont tirés au hasard.
 - **Trois rôles dans le tank** : le joueur choisit **PILOTE**, **CANONNIER** ou **ÉQUIPAGE** dans le menu.
   - *PILOTE* : le joueur conduit le char ; le canonnier IA choisit la cible, oriente la tourelle et tire.
   - *CANONNIER* : le joueur vise et tire ; le pilote IA conduit le char, approche les cibles et évite les obstacles.
@@ -109,12 +111,14 @@ js/math.js            matrices, angles, collisions segment/boîte et segment/cer
 js/input.js           clavier, souris, manette, joysticks et boutons tactiles
 js/audio.js           synthèse sonore procédurale (Web Audio)
 js/hud.js             mise à jour du HUD, des étiquettes, du radar et des écrans de fin
-js/missions.js        définition des trois missions
+js/missions.js        définition des quatre missions
+js/terrain.js         générateur de terrain : élévation, obstacles, points d'apparition, bonus
 ```
 
 ## Personnalisation rapide
 
 - Missions, obstacles, points d'apparition, bonus initiaux : `js/missions.js`.
+- Génération du terrain de la 4ème mission : `js/terrain.js` (collines, obstacles, points d'apparition).
 - Statistiques des ennemis (PV, vitesse, cadence, dégâts, portée) : `ENEMY_DEFS` dans `js/game.js`.
 - Réglages du joueur (vitesse, cadence, dégâts, réparation, bouclier) : `_resetPlayer`, `_recalcPlayer`
   et `_applyPickup` dans `js/game.js`.
