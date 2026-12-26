@@ -288,7 +288,8 @@ body[data-screen="playing"][data-mode="souris"] #gl { cursor: none; }
 .field-label { margin: 0 0 8px; font-size: 0.63rem; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: #8ea6ca; }
 .mode-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 11px; }
 .cam-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 11px; }
-.cam-list .cam-opt:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.cam-list .cam-opt:last-child:nth-child(odd),
+.role-list .role-opt:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .mode-btn {
   padding: 9px 11px; text-align: left; color: #d7e5fb; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(130, 160, 240, 0.18);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;

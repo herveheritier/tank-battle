@@ -37,6 +37,15 @@ export const ROLE_INFO = {
       souris: 'CANONNIER — Curseur : viser · Clic gauche : tirer · Clic droit maintenu : nanites · Clic molette : phase · C : caméra · Le pilote IA conduit le char.',
       tactile: 'CANONNIER — Joystick droit : viser et tirer (auto) · NANITES : réparer · PHASE : bouclier · Le pilote IA conduit le char.'
     }
+  },
+  equipage: {
+    name: 'ÉQUIPAGE', sub: 'PILOTE + CANONNIER', short: 'Conduire · viser · tirer',
+    help: {
+      clavier: 'ÉQUIPAGE — ZQSD / flèches : conduire · Q / E : tourelle · Espace ou Entrée : tirer · R maintenu : nanites · Maj : phase · C : caméra · La tourelle reste stabilisée dans le monde.',
+      gamepad: 'ÉQUIPAGE — Stick gauche : conduire · Stick droit : tourelle · RT ou A : tirer · X maintenu : nanites · B : phase · Y : caméra · La tourelle reste stabilisée dans le monde.',
+      souris: 'ÉQUIPAGE — Le tank roule vers le curseur · Curseur : viser · Clic gauche : tirer · Clic droit maintenu : nanites · Clic molette : phase · C : caméra · La tourelle reste stabilisée dans le monde.',
+      tactile: 'ÉQUIPAGE — Joystick gauche : conduire · Joystick droit : viser et tirer (auto) · NANITES : réparer · PHASE : bouclier · La tourelle reste stabilisée dans le monde.'
+    }
   }
 };
 export function roleHelp(mode, role) {

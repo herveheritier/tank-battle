@@ -126,9 +126,9 @@ export class Game {
   }
 
   setRole(role) {
-    if (role === 'pilote' || role === 'canonnier') {
+    if (role === 'pilote' || role === 'canonnier' || role === 'equipage') {
       this.role = role;
-      if (role === 'canonnier' && this.player) this.player.turretWorld = normAngle(this.player.yaw + this.player.turretYaw);
+      if (role !== 'pilote' && this.player) this.player.turretWorld = normAngle(this.player.yaw + this.player.turretYaw);
     }
     return this.role;
   }
@@ -411,7 +411,7 @@ export class Game {
       this._ringBurst(p.x, p.z, COL.shield, 22, 3.6, 0.7); this.hud.feed('PHASE ACTIVÉE · 3,5 S D’INVULNÉRABILITÉ', 'shield');
       this.input?.rumble(0.3, 0.1, 80);
     }
-    // Deux rôles : le joueur tient soit le pilotage, soit la tourelle ; l'IA tient l'autre poste.
+    // Trois rôles : pilote (IA tourelle), canonnier (IA pilote), équipage (aucune IA).
     const isPilot = this.role === 'pilote';
     const turretInput = ctrl.turret || 0;
     let moveInput = 0, turnInput = 0, wantFire = false;
@@ -435,8 +435,7 @@ export class Game {
       p.aim = ramp(p.aim, 0, 6.0, 6.0);
       wantFire = this._aiTurret(dt, p).fire;
     } else {
-      // Le joueur vise et tire ; le pilote IA conduit.
-      // La tourelle est stabilisée en direction du monde : elle ne tourne pas avec le char.
+      // Le joueur vise et tire. La tourelle est stabilisée en direction du monde : elle ne tourne pas avec le char.
       if (aimHit) {
         const desired = Math.atan2(aimHit.x - p.x, aimHit.z - p.z);
         p.turretWorld = normAngle(turnToward(p.turretWorld, desired, p.turretRate * dt));
@@ -446,8 +445,20 @@ export class Game {
         if (Math.abs(p.aim) > 0.002) p.turretWorld = normAngle(p.turretWorld + p.aim * p.turretRate * 0.82 * dt);
       }
       p.turretYaw = normAngle(p.turretWorld - p.yaw);
-      const drive = this._aiDrive(dt, p);
-      moveInput = drive.move; turnInput = drive.turn; wantFire = !!ctrl.fire;
+      if (this.role === 'canonnier') {
+        // Le pilote IA conduit.
+        const drive = this._aiDrive(dt, p);
+        moveInput = drive.move; turnInput = drive.turn;
+      } else {
+        // Équipage : le joueur conduit aussi le char.
+        moveInput = ctrl.move; turnInput = ctrl.turn;
+        if (aimHit) {
+          const dx = aimHit.x - p.x, dz = aimHit.z - p.z, dist = Math.hypot(dx, dz), err = angleDiff(Math.atan2(dx, dz), p.yaw);
+          turnInput = clamp(err * 2.6, -1, 1);
+          moveInput = dist > 4.2 && Math.abs(err) < 1.2 ? clamp(dist / 8, 0.35, 1) * Math.max(0.25, Math.cos(err)) : 0;
+        }
+      }
+      wantFire = !!ctrl.fire;
     }
     p.throttle = ramp(p.throttle, curve(moveInput), 2.0 + 0.4 * Math.abs(moveInput), 3.0);
     p.steer = ramp(p.steer, curve(turnInput), 3.0 + 0.4 * Math.abs(turnInput), 4.6);
