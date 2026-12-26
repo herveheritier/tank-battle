@@ -50,10 +50,10 @@ export const ROLE_INFO = {
   operateur: {
     name: 'OPÉRATEUR', sub: 'SOURIS : ORDRES', short: 'Souris uniquement · ordre · cible',
     help: {
-      clavier: 'OPÉRATEUR — Souris uniquement : bouton DÉPLACER puis clic au sol pour désigner la destination · bouton CIBLE puis clic sur un ennemi pour désigner la cible à tirer · Clic droit maintenu : nanites · Clic molette : phase.',
-      gamepad: 'OPÉRATEUR — Souris uniquement : bouton DÉPLACER puis clic au sol pour désigner la destination · bouton CIBLE puis clic sur un ennemi pour désigner la cible à tirer · Clic droit maintenu : nanites · Clic molette : phase.',
-      souris: 'OPÉRATEUR — Souris uniquement : bouton DÉPLACER puis clic au sol pour désigner la destination · bouton CIBLE puis clic sur un ennemi pour désigner la cible à tirer · Clic droit maintenu : nanites · Clic molette : phase.',
-      tactile: 'OPÉRATEUR — Souris uniquement : bouton DÉPLACER puis clic au sol pour désigner la destination · bouton CIBLE puis clic sur un ennemi pour désigner la cible à tirer · Clic droit maintenu : nanites · Clic molette : phase.'
+      clavier: 'OPÉRATEUR — Souris uniquement : clic gauche au sol pour désigner la destination · clic droit sur un ennemi pour désigner la cible à tirer · Clic droit maintenu : nanites · Clic molette : phase.',
+      gamepad: 'OPÉRATEUR — Souris uniquement : clic gauche au sol pour désigner la destination · clic droit sur un ennemi pour désigner la cible à tirer · Clic droit maintenu : nanites · Clic molette : phase.',
+      souris: 'OPÉRATEUR — Souris uniquement : clic gauche au sol pour désigner la destination · clic droit sur un ennemi pour désigner la cible à tirer · Clic droit maintenu : nanites · Clic molette : phase.',
+      tactile: 'OPÉRATEUR — Souris uniquement : clic gauche au sol pour désigner la destination · clic droit sur un ennemi pour désigner la cible à tirer · Clic droit maintenu : nanites · Clic molette : phase.'
     }
   }
 };
@@ -65,7 +65,7 @@ export class Input {
   constructor(canvas, callbacks = {}) {
     this.canvas = canvas; this.callbacks = callbacks; this.mode = 'clavier';
     this.keys = new Set(); this.mouse = { x: innerWidth / 2, y: innerHeight * 0.5, active: false };
-    this.mouseButtons = new Set(); this.just = { keyShield: false, mouseShield: false, touchShield: false, padShield: false, mouseClick: false };
+    this.mouseButtons = new Set(); this.just = { keyShield: false, mouseShield: false, touchShield: false, padShield: false, mouseClick: false, mouseRightClick: false };
     this.touchStickMove = { active: false, x: 0, y: 0 }; this.touchStickAim = { active: false, x: 0, y: 0 };
     this.touchRepairHeld = false; this.touchRepairPid = null;
     this.gamepadConnected = false; this.gamepadId = ''; this.padIndex = -1; this.prevPadButtons = [];
@@ -107,10 +107,12 @@ export class Input {
       e.preventDefault();
       this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.active = true;
       if (e.button === 0) this.just.mouseClick = true;
+      if (e.button === 2) this.just.mouseRightClick = true;
       if (e.button === 1) { this.just.mouseShield = true; return; }
       this.mouseButtons.add(e.button);
     });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.callbacks.onZoom?.(e.deltaY < 0 ? 1 : -1); }, { passive: false });
     window.addEventListener('mouseup', (e) => this.mouseButtons.delete(e.button));
   }
   _bindStick(el, knob, which) {
@@ -186,7 +188,7 @@ export class Input {
   }
   sample() {
     const gp = this._pollGamepad(), m = this.mode;
-    const s = { move: 0, turn: 0, turret: 0, fire: false, repairHeld: false, shield: false, aim: null, click: false, gamepadConnected: this.gamepadConnected };
+    const s = { move: 0, turn: 0, turret: 0, fire: false, repairHeld: false, shield: false, aim: null, click: false, rightClick: false, gamepadConnected: this.gamepadConnected };
     if (m === 'clavier') {
       const k = this.keys;
       s.move = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
@@ -196,7 +198,7 @@ export class Input {
     } else if (m === 'gamepad') {
       if (gp) { s.move = -gp.ly; s.turn = -gp.lx; s.turret = -gp.rx; s.fire = gp.fire; s.repairHeld = gp.repair; s.shield = this.just.padShield; }
     } else if (m === 'souris') {
-      s.fire = this.mouseButtons.has(0); s.repairHeld = this.mouseButtons.has(2); s.shield = this.just.mouseShield; s.click = this.just.mouseClick;
+      s.fire = this.mouseButtons.has(0); s.repairHeld = this.mouseButtons.has(2); s.shield = this.just.mouseShield; s.click = this.just.mouseClick; s.rightClick = this.just.mouseRightClick;
       if (this.mouse.active) s.aim = { x: this.mouse.x, y: this.mouse.y };
     } else {
       s.move = -this.touchStickMove.y; s.turn = this.touchStickMove.x;
@@ -205,7 +207,7 @@ export class Input {
     }
     return s;
   }
-  endFrame() { this.just.keyShield = false; this.just.mouseShield = false; this.just.touchShield = false; this.just.padShield = false; this.just.mouseClick = false; }
+  endFrame() { this.just.keyShield = false; this.just.mouseShield = false; this.just.touchShield = false; this.just.padShield = false; this.just.mouseClick = false; this.just.mouseRightClick = false; }
   rumble(weak = 0.35, strong = 0, ms = 70) {
     if (this.mode !== 'gamepad' || !navigator.getGamepads) return;
     try {

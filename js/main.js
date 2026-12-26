@@ -25,6 +25,7 @@ function boot() {
   let mode = store.get('na-mode', matchMedia('(pointer: coarse)').matches ? 'tactile' : 'clavier');
   if (!MODE_INFO[mode]) mode = 'clavier';
   let role = store.get('na-role', 'pilote'); if (!ROLE_INFO[role]) role = 'pilote';
+  if (role === 'operateur') mode = 'souris';
   let muted = store.get('na-muted', '0') === '1';
   let volume = Math.max(0, Math.min(1, parseFloat(store.get('na-volume', '0.7')) || 0.7));
   let selected = store.get('na-mission', 'escarmouche'); if (!MISSION_BY_ID[selected]) selected = 'escarmouche';
@@ -37,6 +38,7 @@ function boot() {
     togglePause: () => togglePause(),
     toggleMute: () => setMuted(!muted),
     cycleCamera: () => cycleCamera(),
+    onZoom: (dir) => game.adjustCameraHeight(dir),
     onGamepadChange: (connected) => { updateGamepadUI(connected); if (connected) showToast('Manette connectée'); }
   });
   const game = new Game(renderer, input, audio, hud);
@@ -197,8 +199,6 @@ function boot() {
   $('role-list').addEventListener('click', (e) => { const b = e.target.closest('.role-opt'); if (b) setRole(b.dataset.role); });
   $('cam-list').addEventListener('click', (e) => { const b = e.target.closest('.cam-opt'); if (b) setCamera(b.dataset.cam); });
   $('btn-cam').addEventListener('click', () => cycleCamera());
-  $('btn-order-move')?.addEventListener('click', () => { clickSound(); game.setCommand('move'); });
-  $('btn-order-target')?.addEventListener('click', () => { clickSound(); game.setCommand('target'); });
   $('btn-deploy').addEventListener('click', () => startSelected(selected));
   $('btn-settings').addEventListener('click', openSettings);
   function closeSettings() { settingsEl.classList.add('hidden'); clickSound(); }

@@ -22,7 +22,7 @@ export const CAMERA_INFO = {
   poursuite: { name: 'POURSUITE', short: 'Derrière le tank', help: 'Vue classique : la caméra suit le char.' },
   embarquee: { name: 'EMBARQUÉE', short: 'Dans le tourelleau', help: 'Vue à la première personne, dans l’axe du canon.' },
   eloignee: { name: 'ÉLOIGNÉE', short: 'Vue large', help: 'Caméra reculée pour voir arriver les ennemis.' },
-  plongee: { name: 'PLONGÉE', short: 'Vue du dessus', help: 'Vue presque verticale, l’avant du tank vers le haut.' },
+  plongee: { name: 'PLONGÉE', short: 'Vue du dessus', help: 'Vue presque verticale, l’avant du tank vers le haut · molette : monter ou descendre la caméra.' },
   orbitale: { name: 'ORBITALE', short: 'Panorama tournant', help: 'Caméra qui tourne autour du tank.' }
 };
 export const CAMERA_MODES = Object.keys(CAMERA_INFO).map(id => ({ id, ...CAMERA_INFO[id] }));
@@ -35,12 +35,13 @@ function hexRgb(hex) {
 export class Game {
   constructor(renderer, input, audio, hud) {
     this.renderer = renderer; this.input = input; this.audio = audio; this.hud = hud;
-    this.state = 'menu'; this.mission = null; this.missionId = null; this.clock = 0; this.time = 0; this.role = 'pilote'; this.commandMode = null;
+    this.state = 'menu'; this.mission = null; this.missionId = null; this.clock = 0; this.time = 0; this.role = 'pilote';
     this.viewW = innerWidth; this.viewH = innerHeight;
     this.cam = { eye: [0, 4, 14], target: [0, 2, 0] };
     this.camMode = 'poursuite'; this.camOrbit = 0; this.camUp = [0, 1, 0]; this._camFrom = null; this._camBlend = 0;
     this.proj = Mat4.identity(); this.view = Mat4.identity(); this.viewProj = Mat4.identity(); this.invViewProj = Mat4.identity();
     this.camYaw = 0; this.camFocus = { x: 0, z: 0 }; this.camReady = false; this.trauma = 0;
+    this.camHeight = 1;
     this.post = { hurt: 0, shield: 0, flash: 0 };
     this.enemies = []; this.bullets = []; this.pickups = []; this.particles = [];
     this.emberTimer = 0; this.ending = null; this.stats = this._blankStats();
@@ -89,7 +90,6 @@ export class Game {
       upgrades: { cannon: 0, armor: 0, motor: 0 }, hitFlash: 0, recoil: 0, alive: true, invuln: 0,
       aiOrbitDir: Math.random() < 0.5 ? -1 : 1, aiOrbitTimer: 0, order: null, target: null
     };
-    this.commandMode = null;
     if (old) {
       this.renderer.deleteMesh(this.meshes.playerHull); this.renderer.deleteMesh(this.meshes.playerTurret);
       this.meshes.playerHull = this.renderer.createMesh(buildPlayerHull(0));
@@ -138,17 +138,17 @@ export class Game {
     return true;
   }
 
+  // Molette : règle la hauteur de la caméra PLONGÉE (1 = hauteur par défaut).
+  adjustCameraHeight(dir) {
+    if (this.camMode !== 'plongee') return;
+    this.camHeight = clamp(this.camHeight + dir * 0.12, 0.5, 2.4);
+  }
+
   setRole(role) {
     if (role === 'pilote' || role === 'canonnier' || role === 'equipage' || role === 'operateur') {
-      if (this.role !== role) this.commandMode = null;
       this.role = role;
     }
     return this.role;
-  }
-  // Rôle OPÉRATEUR : le bouton arme un ordre, le clic suivant sur l'arène le désigne.
-  setCommand(kind) {
-    this.commandMode = this.commandMode === kind ? null : kind;
-    return this.commandMode;
   }
 
   startMission(id) {
@@ -428,7 +428,6 @@ export class Game {
   /* ---------------- Player ---------------- */
   _updatePlayer(dt, ctrl) {
     const p = this.player; if (!p.alive) return;
-    if (this.role !== 'operateur') this.commandMode = null;
     p.fireCooldown = Math.max(0, p.fireCooldown - dt); p.shieldCooldown = Math.max(0, p.shieldCooldown - dt);
     p.invuln = Math.max(0, p.invuln - dt); p.shieldTime = Math.max(0, p.shieldTime - dt);
     p.recoil = damp(p.recoil, 0, 15, dt); p.hitFlash = damp(p.hitFlash, 0, 11, dt);
@@ -450,21 +449,19 @@ export class Game {
     };
     const aimHit = ctrl.aim ? this.screenToGround(ctrl.aim.x, ctrl.aim.y, p.y) : null;
     if (this.role === 'operateur') {
-      // Souris uniquement : ordre de déplacement, puis cible à tirer.
-      if (ctrl.click && this.commandMode) {
-        const pt = ctrl.aim || { x: this.input ? this.input.mouse.x : this.viewW / 2, y: this.input ? this.input.mouse.y : this.viewH / 2 };
-        if (this.commandMode === 'move') {
-          const hit = this.screenToGround(pt.x, pt.y, p.y), lim = (this.mission ? this.mission.half : 38) - 4;
-          if (hit && Math.abs(hit.x) < lim && Math.abs(hit.z) < lim) {
-            p.order = { x: hit.x, z: hit.z };
-            this.hud.feed('DESTINATION DÉSIGNÉE', 'info'); this.audio.uiClick();
-          }
-        } else {
-          const pick = this._pickTarget(pt.x, pt.y);
-          if (pick) { p.target = pick; this.hud.feed('CIBLE DÉSIGNÉE · ' + pick.label, 'info'); this.audio.uiClick(); }
-          else this.hud.feed('AUCUNE CIBLE SOUS LE CURSEUR', 'info');
+      // Souris uniquement : clic gauche = destination, clic droit = cible à tirer.
+      const pt = ctrl.aim || { x: this.input ? this.input.mouse.x : this.viewW / 2, y: this.input ? this.input.mouse.y : this.viewH / 2 };
+      if (ctrl.click) {
+        const hit = this.screenToGround(pt.x, pt.y, p.y), lim = (this.mission ? this.mission.half : 38) - 4;
+        if (hit && Math.abs(hit.x) < lim && Math.abs(hit.z) < lim) {
+          p.order = { x: hit.x, z: hit.z };
+          this.hud.feed('DESTINATION DÉSIGNÉE', 'info'); this.audio.uiClick();
         }
-        this.commandMode = null;
+      }
+      if (ctrl.rightClick) {
+        const pick = this._pickTarget(pt.x, pt.y);
+        if (pick) { p.target = pick; this.hud.feed('CIBLE DÉSIGNÉE · ' + pick.label, 'info'); this.audio.uiClick(); }
+        else this.hud.feed('AUCUNE CIBLE SOUS LE CURSEUR', 'info');
       }
       if (p.target && !this._targetAlive(p.target)) p.target = null;
       if (p.order) {
@@ -474,6 +471,7 @@ export class Game {
       }
       p.aim = ramp(p.aim, 0, 6.0, 6.0);
       wantFire = this._operatorTurret(dt, p).fire;
+      ctrl.repairHeld = ctrl.repairHeld && !p.target;
     } else if (isPilot) {
       // Le joueur conduit ; le canonnier IA vise et tire.
       moveInput = ctrl.move; turnInput = ctrl.turn;
@@ -960,7 +958,7 @@ export class Game {
         eye = [cx - fx * dist, hgt, cz - fz * dist];
       } else if (mode === 'plongee') {
         // Vue quasi verticale : l'avant du tank reste en haut de l'écran.
-        const hgt = portrait ? 68 : 48;
+        const hgt = (portrait ? 68 : 48) * this.camHeight;
         eye = [cx, hgt, cz]; target = [cx, 0, cz]; up = [fx, 0, fz];
       } else if (mode === 'orbitale') {
         this.camOrbit += dt * 0.32;
