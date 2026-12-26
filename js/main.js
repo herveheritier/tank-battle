@@ -12,7 +12,7 @@ const store = {
 };
 
 function boot() {
-  const canvas = $('gl'), menu = $('menu'), pauseEl = $('pause'), endEl = $('end'), hudEl = $('hud'), touchEl = $('touch-controls');
+  const canvas = $('gl'), menu = $('menu'), pauseEl = $('pause'), endEl = $('end'), settingsEl = $('settings'), hudEl = $('hud'), touchEl = $('touch-controls');
   let renderer;
   try { renderer = new Renderer(canvas); }
   catch (err) {
@@ -71,6 +71,11 @@ function boot() {
     }
   }
   function updateControlHelp() { fillHelp($('control-help')); if (game.state === 'paused') fillHelp($('pause-help'), 'La simulation est figée et le son est en pause.'); }
+  function updateSettingsSummary() {
+    const el = $('settings-summary'); if (!el) return;
+    el.textContent = (MODE_INFO[mode]?.name || mode) + ' · ' + (CAMERA_INFO[camMode]?.name || camMode);
+  }
+  function openSettings() { settingsEl.classList.remove('hidden'); clickSound(); }
   function updateGamepadUI() { updateControlHelp(); }
 
   /* ---------- Missions & modes ---------- */
@@ -98,7 +103,7 @@ function boot() {
   function setMode(m, quiet = false) {
     if (!MODE_INFO[m]) return; mode = m; store.set('na-mode', m); input.setMode(m);
     document.querySelectorAll('.mode-btn[data-mode]').forEach(b => { const on = b.dataset.mode === m; b.classList.toggle('selected', on); b.setAttribute('aria-checked', String(on)); });
-    hud.setMode(m); updateControlHelp(); syncUi(true);
+    hud.setMode(m); updateControlHelp(); updateSettingsSummary(); syncUi(true);
     if (!quiet) clickSound();
   }
 
@@ -131,7 +136,7 @@ function boot() {
   }
   function setCamera(id, quiet = false) {
     if (!CAMERA_INFO[id]) return;
-    camMode = id; store.set('na-cam', id); game.setCamera(id); updateCamUI();
+    camMode = id; store.set('na-cam', id); game.setCamera(id); updateCamUI(); updateSettingsSummary();
     if (!quiet) { clickSound(); showToast('Caméra : ' + CAMERA_INFO[id].name, 1500); }
   }
   function cycleCamera() {
@@ -154,7 +159,7 @@ function boot() {
     if (!MISSION_BY_ID[id]) id = 'escarmouche';
     selectMission(id, true);
     onInteract(); audio.uiClick();
-    menu.classList.add('hidden'); pauseEl.classList.add('hidden'); endEl.classList.add('hidden'); hud.hideEnd();
+    menu.classList.add('hidden'); pauseEl.classList.add('hidden'); endEl.classList.add('hidden'); settingsEl.classList.add('hidden'); hud.hideEnd();
     hud.resetTransient(); input.setMode(mode); input.clearHeld(); input.centerPointer();
     game.setRole(role);
     game.startMission(id);
@@ -172,7 +177,7 @@ function boot() {
     game.state = 'playing'; onInteract(); audio.setPaused(false); pauseEl.classList.add('hidden');
     input.clearHeld(); input.centerPointer(); last = performance.now(); syncUi(true);
   }
-  function togglePause() { if (game.state === 'playing' && !game.ending) pauseGame(); else if (game.state === 'paused') resumeGame(); }
+  function togglePause() { if (!settingsEl.classList.contains('hidden')) { closeSettings(); return; } if (game.state === 'playing' && !game.ending) pauseGame(); else if (game.state === 'paused') resumeGame(); }
   function restartMission() { startSelected(game.missionId || selected); }
   function toMenu() {
     pauseEl.classList.add('hidden'); endEl.classList.add('hidden'); hud.hideEnd(); hud.resetTransient();
@@ -191,6 +196,10 @@ function boot() {
   $('cam-list').addEventListener('click', (e) => { const b = e.target.closest('.cam-opt'); if (b) setCamera(b.dataset.cam); });
   $('btn-cam').addEventListener('click', () => cycleCamera());
   $('btn-deploy').addEventListener('click', () => startSelected(selected));
+  $('btn-settings').addEventListener('click', openSettings);
+  function closeSettings() { settingsEl.classList.add('hidden'); clickSound(); }
+  $('btn-settings-close').addEventListener('click', closeSettings);
+  settingsEl.addEventListener('click', (e) => { if (e.target === settingsEl) closeSettings(); });
   $('btn-mute').addEventListener('click', () => setMuted(!muted));
   $('btn-audio-menu').addEventListener('click', () => setMuted(!muted));
   $('btn-pause').addEventListener('click', () => { clickSound(); pauseGame(); });
@@ -236,7 +245,7 @@ function boot() {
 
   /* ---------- Initialisation ---------- */
   $('volume').value = String(Math.round(volume * 100));
-  game.setCamera(camMode); updateCamUI();
+  game.setCamera(camMode); updateCamUI(); updateSettingsSummary();
   updateMuteUI(); setModeQuiet();
   function setModeQuiet() {
     input.mode = mode; input.centerPointer();

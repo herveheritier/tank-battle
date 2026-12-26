@@ -106,20 +106,10 @@
 
           <aside class="panel setup-panel" aria-labelledby="setup-title">
             <div class="panel-title"><span>02</span><h2 id="setup-title">Configurer le déploiement</h2></div>
-            <h3 class="field-label">Mode de contrôle</h3>
-            <div id="mode-list" class="mode-list" role="radiogroup" aria-label="Mode de contrôle">
-              <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="clavier"><b>CLAVIER</b><small>ZQSD · Q/E · Espace</small></button>
-              <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="gamepad"><b>MANETTE</b><small>Sticks · RT · X · B</small></button>
-              <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="souris"><b>SOURIS</b><small>Curseur · clics</small></button>
-              <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="tactile"><b>TACTILE</b><small>2 joysticks · boutons</small></button>
-            </div>
-            <div id="control-help" class="control-help" aria-live="polite"></div>
-
             <h3 class="field-label">Rôle dans le tank</h3>
             <div id="role-list" class="mode-list role-list" role="radiogroup" aria-label="Rôle dans le tank"></div>
 
-            <h3 class="field-label">Caméra</h3>
-            <div id="cam-list" class="cam-list" role="radiogroup" aria-label="Caméra"></div>
+            <button id="btn-settings" class="toggle-btn settings-btn" type="button" aria-haspopup="dialog" aria-controls="settings"><span>PARAMÈTRES</span><small id="settings-summary">CLAVIER · POURSUITE</small></button>
 
             <div class="audio-row">
               <button id="btn-audio-menu" class="toggle-btn" type="button" aria-pressed="true">SON : ACTIVÉ</button>
@@ -175,6 +165,26 @@
           <button id="btn-replay" class="btn-primary" type="button"><span>REJOUER</span></button>
           <button id="btn-next" class="btn-ghost hidden" type="button">MISSION SUIVANTE</button>
           <button id="btn-menu-end" class="btn-ghost" type="button">MENU PRINCIPAL</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="settings" class="screen overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="panel modal settings-modal">
+        <div class="eyebrow">RÉGLAGES DE LA SIMULATION</div>
+        <h2 id="settings-title">PARAMÈTRES</h2>
+        <h3 class="field-label">Mode de contrôle</h3>
+        <div id="mode-list" class="mode-list" role="radiogroup" aria-label="Mode de contrôle">
+          <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="clavier"><b>CLAVIER</b><small>ZQSD · Q/E · Espace</small></button>
+          <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="gamepad"><b>MANETTE</b><small>Sticks · RT · X · B</small></button>
+          <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="souris"><b>SOURIS</b><small>Curseur · clics</small></button>
+          <button class="mode-btn" type="button" role="radio" aria-checked="false" data-mode="tactile"><b>TACTILE</b><small>2 joysticks · boutons</small></button>
+        </div>
+        <div id="control-help" class="control-help" aria-live="polite"></div>
+        <h3 class="field-label">Caméra</h3>
+        <div id="cam-list" class="cam-list" role="radiogroup" aria-label="Caméra"></div>
+        <div class="modal-actions">
+          <button id="btn-settings-close" class="btn-primary" type="button"><span>VALIDER</span></button>
         </div>
       </div>
     </div>

@@ -309,6 +309,11 @@ body[data-role="pilote"] #touch-controls .stick-wrap.right { opacity: 0.28; poin
 .control-help .help-status.ok { color: #7dffb0; }
 .control-help .help-status.warn { color: #ffc35a; }
 .audio-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin-bottom: 13px; }
+.settings-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-bottom: 12px; padding: 11px 13px; }
+.settings-btn span { font-size: 0.78rem; letter-spacing: 0.16em; }
+.settings-btn small { font-size: 0.63rem; font-weight: 600; letter-spacing: 0.08em; color: #93b4d8; white-space: nowrap; }
+.settings-modal .control-help { min-height: 0; }
+.settings-modal .cam-list { margin-bottom: 4px; }
 .toggle-btn { padding: 8px 12px; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.13em; color: #bdf7ff; background: rgba(45, 243, 255, 0.06); border: 1px solid rgba(45, 243, 255, 0.32); white-space: nowrap; transition: all 0.16s ease; }
 .toggle-btn:hover { background: rgba(45, 243, 255, 0.15); border-color: var(--cyan); }
 .toggle-btn.off { color: #ff8a9c; background: rgba(255, 60, 90, 0.07); border-color: rgba(255, 93, 120, 0.42); }
